@@ -22,121 +22,31 @@ _MID = """  </style>
     <h1>Alexa Surface Manager</h1>
     <nav id="mode-bar" class="mode-bar" role="tablist" aria-label="Modalità"></nav>
     <div id="attention-banner" class="attention-banner" role="status" aria-live="polite"></div>
-    <details class="quick-actions">
-      <summary>Azioni rapide</summary>
-      <div class="quickbar">
-        <button class="primary" data-service="audit_alexa_to_ha" data-preset="all">Analizza dispositivi e stanze</button>
-        <button data-service="refresh_inventory">Elenco dispositivi</button>
-        <button id="reload">Ricarica</button>
-      </div>
-    </details>
-    <details class="command-menu" id="command-menu">
-      <summary>Modalità esperto — servizi avanzati</summary>
-      <div class="command-groups">
-        <div class="command-group">
-          <p class="command-group-title">Audit</p>
-          <div class="toolbar">
-            <button data-service="audit_alexa_to_ha" data-preset="ha">Audit HA</button>
-            <button data-service="check_alexa_session">Session check</button>
-            <button data-service="list_rooms">Stanze</button>
-            <button data-service="build_room_membership_editor">Membership</button>
-            <button data-service="build_room_assignment_editor">Room assignment</button>
-            <button data-service="diff_inventory">Diff</button>
-            <button data-service="build_post_discovery_drift">Post-discovery</button>
-            <button data-service="validate_policy">Policy check</button>
-            <button data-service="build_policy_editor">Policy editor</button>
-            <button data-service="render_policy">Policy YAML</button>
-            <button data-service="build_approved_policy_plan">Approved policy</button>
-            <button data-service="apply_policy">Policy apply dry-run</button>
-            <button data-service="run_voice_ready_check">Run voice check</button>
-            <button data-service="build_attention_report">Next actions</button>
-            <button data-service="build_voice_ready_report">Voice ready</button>
-          </div>
-        </div>
-        <div class="command-group">
-          <p class="command-group-title">Policy</p>
-          <div class="toolbar">
-            <button data-service="audit_complex_devices">Policy device</button>
-            <button data-service="validate_semantic_policy">Semantic policy</button>
-            <button data-service="render_semantic_policy">Semantic policy YAML</button>
-            <button data-service="apply_semantic_policy">Semantic policy dry-run</button>
-            <button data-service="build_semantic_device_model">Semantic model</button>
-            <button data-service="build_master_feature_wizard">Master wizard</button>
-            <button data-service="build_master_feature_create_plan">Create master</button>
-            <button data-service="build_native_discovery_preview">Native preview</button>
-            <button data-service="build_native_state_report_preview">Native state</button>
-            <button data-service="build_native_readiness_report">Native readiness</button>
-            <button data-service="build_native_directive_plan">Native directives</button>
-            <button data-service="build_native_handler_fixtures">Native fixtures</button>
-            <button data-service="build_native_dispatch_dry_run">Native dispatch</button>
-            <button data-service="build_voice_surface_report">Voice surface</button>
-            <button data-service="build_voice_command_report">Voice commands</button>
-            <button data-service="build_homeless_triage">Homeless triage</button>
-            <button data-service="build_rename_advisor">Rename advisor</button>
-          </div>
-        </div>
-        <div class="command-group">
-          <p class="command-group-title">YAML</p>
-          <div class="toolbar">
-            <button data-service="audit_alexa_yaml">Audit YAML</button>
-            <button data-service="build_yaml_editor">YAML editor</button>
-            <button data-service="build_alexa_yaml_plan">YAML plan</button>
-            <button data-service="build_yaml_cleanup_plan">YAML cleanup plan</button>
-            <button data-service="build_semantic_yaml_plan">Semantic YAML plan</button>
-            <button data-service="render_alexa_yaml">YAML preview</button>
-            <button data-service="apply_alexa_yaml_plan">YAML apply dry-run</button>
-          </div>
-        </div>
-        <div class="command-group">
-          <p class="command-group-title">Piani</p>
-          <div class="toolbar">
-            <button data-service="build_room_sync_plan">Room sync plan</button>
-            <button data-service="build_room_sync_plan" data-preset="external">External cleanup</button>
-            <button data-service="build_repair_plan">Repair plan</button>
-            <button data-service="build_autofix_plan">Autofix plan</button>
-            <button data-service="apply_repair_plan">Repair dry-run</button>
-            <button data-service="apply_autofix_plan">Autofix dry-run</button>
-          </div>
-        </div>
-        <div class="command-group">
-          <p class="command-group-title">Stanze</p>
-          <div class="toolbar">
-            <button data-service="sync_rooms_from_ha_areas">Sync HA->Alexa</button>
-            <button data-service="suggest_ha_areas_from_alexa">Alexa->HA hints</button>
-            <button data-service="apply_ha_area_suggestions">Apply Alexa->HA dry-run</button>
-          </div>
-        </div>
-        <div class="command-group">
-          <p class="command-group-title">Operazioni</p>
-          <div class="toolbar">
-            <button data-service="start_discovery">Prepara una ricerca Alexa</button>
-            <button data-service="prune_reports">Prune report dry-run</button>
-            <button data-service="rollback_apply_report">Rollback dry-run</button>
-            <button data-service="export_report" data-format="csv">Export CSV</button>
-            <button data-service="export_report" data-format="markdown">Export MD</button>
-          </div>
-        </div>
-      </div>
-    </details>
-    <div id="status" class="status"></div>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
     <details class="section-nav">
       <summary>Vai a sezione</summary>
-      <nav id="view-tabs" class="view-tabs" role="tablist" aria-label="Alexa Surface Manager views"></nav>
+      <nav id="view-tabs" class="view-tabs" role="tablist" aria-label="Sezioni"></nav>
     </details>
   </header>
   <main>
     <section id="overview" class="overview" data-views="dashboard">
       <div id="overview-hero"></div>
+      <details class="path-help">
+        <summary>Come procedere in quattro passaggi</summary>
       <ol class="overview-path" aria-label="Percorso operativo">
         <li><b>1. Aggiorna l'analisi</b><span>Legge i dati e salva report. Non invia comandi ai dispositivi.</span></li>
         <li><b>2. Scegli un oggetto</b><span>Leggi il rilievo e la data. Le righe non sono dispositivi guasti.</span></li>
         <li><b>3. Leggi l'effetto</b><span>Una proposta mostra cosa cambierebbe e quali prerequisiti mancano.</span></li>
         <li><b>4. Rivedi e conferma</b><span>Solo per azioni disponibili, dopo un'anteprima. La conferma resta esplicita.</span></li>
       </ol>
+      </details>
       <label class="guided-search-label" for="guided-search">Cerca un dispositivo o un problema</label>
       <input id="guided-search" class="guided-search" type="search" placeholder="Nome dispositivo o entità" autocomplete="off">
       <div id="overview-recs" class="guided-overview"></div>
-      <section id="functional-evidence" class="functional-evidence"></section>
+      <details class="evidence-help">
+        <summary>Controlli eseguiti ed esiti da verificare</summary>
+        <section id="functional-evidence" class="functional-evidence"></section>
+      </details>
       <details class="overview-count-details">
         <summary>Come leggere i conteggi dei report</summary>
         <p>Criticità e avvisi contano rilievi, anche ripetuti per lo stesso oggetto. Le proposte automatiche sono suggerimenti da rivedere, non azioni autorizzate. I numeri nelle sezioni contano righe di report. Non sommare questi valori per stimare dispositivi guasti.</p>
@@ -153,21 +63,22 @@ _MID = """  </style>
       </details>
     </section>
     <section id="task-landing" class="task-landing" data-views="all">
+      <button data-open-expert>Apri il catalogo degli strumenti</button>
       <div id="landing-status" class="landing-strip"></div>
       <details class="tutorial" id="guided-mode">
         <summary>Come funziona · Modalità guidata</summary>
         <p class="tutorial-intro">Segui il percorso sicuro: prima guardi, poi provi, poi confermi. Niente si modifica finché non esegui l'ultimo passo con conferma.</p>
         <ol class="guided-steps">
           <li><span class="risk-badge risk-ro">sola lettura</span> <b>1. Controlla stato</b> — vedi cosa non va. <a data-view="dashboard" class="step-link">Apri stato</a></li>
-          <li><span class="risk-badge risk-dry">anteprima</span> <b>2. Genera proposta (anteprima)</b> — crea un report di anteprima senza applicare modifiche. <button data-service="apply_policy" class="step-link">Genera anteprima</button></li>
-          <li><span class="risk-badge risk-ro">sola lettura</span> <b>3. Rivedi report</b> — controlla cosa cambierebbe. <a data-view="actions" class="step-link">Apri report</a></li>
-          <li><span class="risk-badge risk-ro">sola lettura</span> <b>4. Copia/verifica hash</b> — copia <code class="hash-block">recommended_expected_source_hash</code> del report approvato.</li>
-          <li><span class="risk-badge risk-del">applica</span> <b>5. Esegui con conferma</b> — solo qui si scrive: incolla l'hash, digita EXECUTE, conferma. <a data-open-queue class="step-link">Vai alla coda</a></li>
-          <li><span class="risk-badge risk-ro">sola lettura</span> <b>6. Verifica risultato</b> — ricontrolla stato e sessione. <button data-service="check_alexa_session" class="step-link">Verifica</button></li>
+          <li><span class="risk-badge risk-dry">anteprima</span> <b>2. Scegli una proposta</b> — controlla destinatario ed effetto. Usa Anteprima sulla riga. <button data-open-proposals class="step-link">Scegli proposta</button></li>
+          <li><span class="risk-badge risk-ro">sola lettura</span> <b>3. Rivedi il risultato</b> — controlla l’esito di ogni proposta prima di procedere. <button data-open-results class="step-link">Apri esiti</button></li>
+          <li><span class="risk-badge risk-dry">anteprima</span> <b>4. Esposizione e regole</b> — qui puoi preparare i piani. Per modificare i file usa i servizi dedicati in Home Assistant.</li>
+          <li><span class="risk-badge risk-del">applica</span> <b>5. Conferma in coda</b> — solo per rinomine e appartenenze alle stanze. Dopo l’anteprima digita <code>EXECUTE</code> e conferma. <button data-open-queue class="step-link">Vai alla coda</button></li>
+          <li><span class="risk-badge risk-ro">sola lettura</span> <b>6. Verifica il risultato</b> — rileggi nomi e stanze dopo la modifica. <button data-service="refresh_inventory" class="step-link">Aggiorna inventario</button></li>
         </ol>
         <div class="tutorial-warn">
-          <p>⚠ Le modifiche reali richiedono <b>execute + confirm</b>.</p>
-          <p>⚠ Non applicare un report se l'hash non corrisponde.</p>
+          <p>La coda permette di rinominare dispositivi o gruppi e di aggiungere o togliere dispositivi dalle stanze.</p>
+          <p>Per i file confronta l’impronta del piano con quella approvata. Se differiscono, genera una nuova anteprima.</p>
           <p>⚠ Le API Alexa sono private/non ufficiali: genera sempre un'<b>anteprima</b> prima. I comandi tecnici sono in <b>Strumenti avanzati</b>.</p>
         </div>
       </details>
@@ -179,15 +90,17 @@ _MID = """  </style>
       </div>
     </section>
     <section id="safe-apply-guide" class="safe-apply-guide" data-views="actions">
-      <h2>Applica modifiche in sicurezza</h2>
+      <details class="review-guide">
+      <summary>Applica modifiche in sicurezza</summary>
       <p class="guide-intro">Non serve fidarsi al buio: prima vedi cosa cambierebbe, poi confermi in modo esplicito.</p>
       <div class="guide-steps">
-        <div class="guide-step"><span class="risk-badge risk-dry">anteprima</span><div class="gnum">1 · Anteprima</div><p>Genera un report di anteprima senza applicare modifiche alla configurazione.</p><button data-service="apply_policy">Genera anteprima</button></div>
-        <div class="guide-step"><div class="gnum">2 · Rivedi</div><p>Apri il report in "Modalità esperto" e controlla cosa cambierebbe.</p><button data-open-expert>Apri report</button></div>
-        <div class="guide-step"><div class="gnum">3 · Copia hash</div><p>Copia il codice di verifica dal report approvato.<br><span class="muted-note">Non disponibile finché non esegui un'anteprima.</span></p><details class="tech-details"><summary>Dettagli tecnici</summary><p class="file">Campo del report: <code class="hash-block" id="guide-hash">recommended_expected_source_hash</code></p></details></div>
-        <div class="guide-step guide-exec"><span class="risk-badge risk-del">applica</span><div class="gnum">4 · Applica + conferma</div><p>Nella coda esperto: incolla l'hash, digita EXECUTE e conferma.</p><button class="danger" data-open-queue>Vai alla coda</button></div>
-        <div class="guide-step"><span class="risk-badge risk-ro">sola lettura</span><div class="gnum">5 · Verifica</div><p>Controlla la sessione, poi rileggi inventario e appartenenze per verificare l’effetto della modifica.</p><button data-service="check_alexa_session">Controlla sessione</button></div>
+        <div class="guide-step"><span class="risk-badge risk-dry">anteprima</span><div class="gnum">1 · Anteprima</div><p>Scegli una riga e controlla su quale dispositivo o stanza interviene. Premi Anteprima sulla riga scelta.</p><button data-open-proposals>Scegli proposta</button></div>
+        <div class="guide-step"><div class="gnum">2 · Rivedi</div><p>Verifica il risultato. Una prova bloccata o parziale richiede un controllo dei dettagli.</p><button data-open-results>Apri esiti</button></div>
+        <div class="guide-step"><div class="gnum">3 · File di configurazione</div><p>Per esposizione e regole il pannello si ferma al piano e all’anteprima. Applica il piano da Home Assistant con il servizio documentato.</p><details class="tech-details"><summary>Verifica</summary><p class="file">Usa <code>apply_alexa_yaml_plan</code> o <code>apply_policy</code>. Passa il valore di <code class="hash-block" id="guide-hash">recommended_expected_source_hash</code> come <code>expected_source_hash</code> al servizio.</p></details></div>
+        <div class="guide-step guide-exec"><span class="risk-badge risk-del">applica</span><div class="gnum">4 · Conferma in coda</div><p>Solo per rinomine e appartenenze alle stanze. Dopo l’anteprima leggi i destinatari, digita <code>EXECUTE</code> e conferma.</p><button class="danger" data-open-queue>Vai alla coda</button></div>
+        <div class="guide-step"><span class="risk-badge risk-ro">sola lettura</span><div class="gnum">5 · Verifica</div><p>Rileggi l’inventario e confronta nomi e appartenenze dopo la modifica.</p><button data-service="refresh_inventory">Aggiorna inventario</button></div>
       </div>
+      </details>
     </section>
     <section id="voice-ready-overview" class="voice-overview" data-views="all"></section>
     <section id="dashboard-focus" class="dashboard-focus" data-views="all"></section>
@@ -196,17 +109,28 @@ _MID = """  </style>
     <section id="workbench" class="workbench" data-views="all"></section>
     <section id="advanced-tools" class="advanced-tools" data-views="tools all">
       <h2>Strumenti avanzati</h2>
+    <details class="quick-actions">
+      <summary>Azioni rapide</summary>
+      <div class="quickbar">
+        <button class="primary" data-service="audit_alexa_to_ha" data-preset="all">Analizza dispositivi e stanze</button>
+        <button data-service="refresh_inventory">Elenco dispositivi</button>
+        <button id="reload">Ricarica</button>
+      </div>
+    </details>
       <p class="advanced-tools-intro">Funzioni tecniche, diagnostica e operazioni manuali. Le modifiche richiedono sempre una conferma esplicita.</p>
-      <div class="tool-controls">
+      <div class="tool-controls" id="command-menu">
         <input type="search" id="tool-search" placeholder="Cerca servizio o funzione" aria-label="Cerca servizio o funzione">
+        <details class="catalog-filters">
+          <summary>Filtra per categoria o tipo di operazione</summary>
         <div id="tool-category-filters" class="filters" aria-label="Filtra per categoria"></div>
         <div id="tool-risk-filters" class="filters" aria-label="Filtra per tipo di operazione"></div>
+        </details>
         <span id="tool-count" class="muted"></span>
       </div>
       <div id="tool-cards" class="tool-groups"></div>
     </section>
-    <section class="action-panel" data-views="tools all">
-      <h2>Ricerca Alexa (AASKA)</h2>
+    <details class="action-panel" id="discovery-form" data-views="tools all">
+      <summary>Ricerca Alexa (AASKA)</summary>
       <div class="form-grid">
         <label class="field">
           Skill ID
@@ -225,7 +149,7 @@ _MID = """  </style>
         </label>
         <button id="discovery-dry-run">Esegui una prova</button>
       </div>
-    </section>
+    </details>
     <details id="detail-room-audit" class="report-detail" data-views="rooms all">
       <summary><span class="report-detail-title">Verifica stanze Alexa</span><span id="detail-room-audit-count" class="detail-count"></span></summary>
       <div class="report-detail-body">
@@ -360,6 +284,7 @@ _MID = """  </style>
     <details id="detail-apply" class="report-detail" data-views="actions all">
       <summary><span class="report-detail-title">Applica / ripristina</span><span id="detail-apply-count" class="detail-count"></span></summary>
       <div class="report-detail-body">
+        <p id="last-plan-result" role="status">Usa Anteprima su una proposta per leggere qui il risultato. Sotto trovi i report delle applicazioni disponibili.</p>
         <section id="apply-summary" class="metrics"></section>
         <details class="tech-details">
           <summary>Dettagli tecnici</summary>
@@ -387,6 +312,16 @@ _MID = """  </style>
     <section data-views="history all">
       <h2>Storico report</h2>
       <section id="history-summary" class="metrics"></section>
+      <p id="export-artifact" class="file"></p>
+      <div class="history-diff-panel">
+        <h3>Simula un ripristino</h3>
+        <p>Puoi simulare le operazioni recuperabili dei report di correzione o assegnazione aree. Questa prova non annulla la coda.</p>
+        <label class="field">Report di origine
+          <select id="rollback-report"></select>
+        </label>
+        <button id="rollback-preview" disabled>Simula il ripristino</button>
+        <div id="rollback-status" class="status" role="status"></div>
+      </div>
       <div class="history-diff-panel">
         <p class="muted">Confronta due versioni dell'elenco dispositivi per vedere cosa è cambiato.</p>
         <div class="history-diff-grid">

@@ -91,7 +91,7 @@ class ResolveStructure(unittest.TestCase):
         # queue selection, preview binding and EXECUTE gating stay intact
         self.assertIn("queueCell(row)", self.js)
         self.assertIn("state.selectedActions.set(row.id, queuePayload(row))", self.js)
-        self.assertIn("runAction(runService, row.data || {})", self.js)
+        self.assertIn("runAction(runService, action.data, {planKey: action.executeAllowed ? action.planKey : null})", self.js)
         self.assertIn("function confirmQueueExecute", self.js)
         self.assertIn('"EXECUTE"', self.js)
         for cid in ("queue-select-visible", "queue-clear", "queue-dry-run",

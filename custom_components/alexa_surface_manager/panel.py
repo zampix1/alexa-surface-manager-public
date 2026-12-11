@@ -15,8 +15,9 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 
-from .client import validate_entity_id_selector, validate_selector_text
+from .client import stable_mask, validate_entity_id_selector, validate_selector_text
 from .panel_evidence import PanelRejected, capture_panel_report, revision
+from .policy_render import POLICY_KEY_META
 from .const import (
     DATA_CLIENT,
     CONF_OUTPUT_DIR,
@@ -432,6 +433,34 @@ def _latest_report(report_dir: Path, prefix: str) -> Path | None:
     return reports[0] if reports else None
 
 
+_ROLLBACK_SOURCES = (SERVICE_APPLY_REPAIR_PLAN, SERVICE_APPLY_HA_AREA_SUGGESTIONS)
+
+
+def _recoverable_count(payload: dict) -> int:
+    if payload.get("execute") is not True or not isinstance(payload.get("results"), list):
+        return 0
+    allowed = PANEL_EXECUTE_SERVICES | {"config/entity_registry/update", "config/device_registry/update"}
+    return sum(
+        1 for row in payload["results"]
+        if isinstance(row, dict) and row.get("status") == "EXECUTED" and row.get("ok") is True
+        and row.get("section") and isinstance(row.get("rollback_action"), dict)
+        and row["rollback_action"].get("service") in allowed and row["rollback_action"].get("data")
+    )
+
+
+def _check_rollback_path(report_dir: Path, data: dict) -> None:
+    """Only preview explicit recoverable reports from the displayed history."""
+    raw = data.get("report_path")
+    if not isinstance(raw, str) or not raw or data.get("plan_path"):
+        raise PanelRejected("rollback_report_required")
+    for prefix in _ROLLBACK_SOURCES:
+        for report in _report_history(report_dir, prefix):
+            if (report["path"] == raw and report["recoverable"]
+                    and Path(raw).resolve().parent == report_dir.resolve() and not Path(raw).is_symlink()):
+                return
+    raise PanelRejected("rollback_report_unavailable")
+
+
 def _report_history(report_dir: Path, prefix: str, limit: int = 8) -> list[dict[str, Any]]:
     reports = sorted(report_dir.glob(f"{prefix}_*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
     history: list[dict[str, Any]] = []
@@ -441,6 +470,7 @@ def _report_history(report_dir: Path, prefix: str, limit: int = 8) -> list[dict[
             {
                 "path": str(path),
                 "file": path.name,
+                **({"recoverable": _recoverable_count(payload)} if prefix in _ROLLBACK_SOURCES else {}),
                 "generated_at": payload.get("generated_at"),
                 "counts": payload.get("counts") if isinstance(payload.get("counts"), dict) else {},
                 "status_counts": payload.get("status_counts") if isinstance(payload.get("status_counts"), dict) else {},
@@ -470,7 +500,18 @@ def _limit_section(value: Any) -> Any:
     if isinstance(value, list):
         return [_limit_section(item) for item in value[:MAX_PANEL_ROWS]]
     if isinstance(value, dict):
-        return {str(key): _limit_section(item) for key, item in value.items()}
+        result = {str(key): _limit_section(item) for key, item in value.items()}
+        # Join historic raw selectors to sanitized findings without changing action.data.
+        if value.get("service") and isinstance(value.get("data"), dict):
+            for key in ("endpoint_id", "group_id"):
+                raw = value["data"].get(key)
+                if raw:
+                    result.setdefault(key + "_masked", stable_mask(raw))
+        for name, key in (("source_endpoint", "endpoint_id"), ("source_group", "group_id")):
+            source = result.get(name)
+            if isinstance(source, dict) and source.get(key):
+                source.setdefault(key + "_masked", stable_mask(source[key]))
+        return result
     return value
 
 
@@ -487,6 +528,10 @@ def _clean_action(service: str, data: dict[str, Any], *, execute: bool = False) 
                 validator = validate_entity_id_selector if key == "entity_id" else validate_selector_text
                 validator(data[key])
     cleaned = {key: value for key, value in data.items() if key in PANEL_ACTION_FIELDS and value not in ("", None)}
+    if "verified_matter" in data and service == SERVICE_BUILD_MASTER_FEATURE_CREATE_PLAN:
+        if not isinstance(data["verified_matter"], bool):
+            raise ValueError("verified_matter must be a boolean")
+        cleaned["verified_matter"] = data["verified_matter"]
     if "state_report_path" in data and service == SERVICE_BUILD_NATIVE_DISPATCH_DRY_RUN:
         cleaned["state_report_path"] = data["state_report_path"]
     if execute and service in PANEL_EXECUTE_SERVICES:
@@ -626,8 +671,39 @@ def _check_plan(report_dir: Path, key: dict, service: str, data: dict) -> None:
         raise PanelRejected("proposal_missing_ambiguous_or_blocked")
 
 
+def _validate_plan_input(service: str, data: dict[str, Any]) -> None:
+    """Keep the panel from silently selecting all rules or creating an empty light plan."""
+    if service == SERVICE_BUILD_MASTER_FEATURE_CREATE_PLAN:
+        ids = []
+        for field in ("master_entity", "power_entity", "feature_entity"):
+            try:
+                entity = validate_entity_id_selector(data.get(field))
+            except ValueError:
+                raise PanelRejected("light_plan_entities_required") from None
+            domains = ("light", "switch") if field == "power_entity" else ("light",)
+            if entity.split(".", 1)[0] not in domains:
+                raise PanelRejected("light_plan_invalid_domain")
+            ids.append(entity)
+        if len(set(ids)) != 3:
+            raise PanelRejected("light_plan_distinct_entities_required")
+    elif service == SERVICE_BUILD_APPROVED_POLICY_PLAN:
+        entries = data.get("entries")
+        if not isinstance(entries, list) or not entries:
+            raise PanelRejected("policy_selection_required")
+        for row in entries:
+            if not isinstance(row, dict):
+                raise PanelRejected("invalid_policy_selection")
+            key = row.get("canonical_key") or row.get("key")
+            value = row.get("value")
+            if not isinstance(key, str) or key not in POLICY_KEY_META or not isinstance(value, str) or not value.strip():
+                raise PanelRejected("invalid_policy_selection")
+
+
 async def _dispatch_panel(hass, request, payload, service, data, execute):
     """A panel write consumes one user-, plan-, client- and target-bound preview."""
+    _validate_plan_input(service, data)
+    if service == SERVICE_ROLLBACK_APPLY_REPORT:
+        await hass.async_add_executor_job(_check_rollback_path, _report_dir(hass), data)
     key = payload.get("plan_key")
     account = expected = binding = ""
     if execute or key is not None:

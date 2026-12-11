@@ -62,6 +62,134 @@ class CanonicalAttentionPanel(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr[-5000:])
         return json.loads(result.stdout)
 
+    def test_ambiguous_names_and_masked_ids_stay_distinct(self):
+        actual = self.run_js("""
+          const items = [
+            finding("one","rooms","current",{object:{room:"Studio",group_id_masked:"sha1:1"}}),
+            finding("two","rooms","current",{object:{room:"Studio",group_id_masked:"sha1:2"}}),
+            finding("three","rooms","current",{object:{name:"Studio",endpoint_id_masked:"sha1:1"}}),
+            finding("four","rooms","current",{object:{name:"Other",entity_id:"light.shared",endpoint_id_masked:"sha1:3"}}),
+            finding("five","rooms","current",{object:{name:"Other",entity_id:"light.shared",endpoint_id_masked:"sha1:4"}}),
+          ];
+          const existing = new Map([
+            ["group:sha1:1",{plans:[{id:"rename-room"}]}], ["entity:light.shared",{plans:[{id:"ambiguous"}]}],
+          ]);
+          const result = canonicalGuidedItems(existing,{current:items},{});
+          process.stdout.write(JSON.stringify(result.map(item=>[item.id,item.plans.map(row=>row.id),
+            item.object,item.findingIds,item.sourceLinks[0].report_key])));
+        """)
+        self.assertEqual(len(actual), 5)
+        self.assertEqual(len({row[2] for row in actual}), 5)
+        self.assertEqual([row[0] for row in actual if row[1]], ["group:sha1:1"])
+        self.assertTrue(all(len(row[3]) == 1 and row[4] == "audit_alexa_yaml" for row in actual))
+
+    def test_guides_open_context_instead_of_running_unrelated_policy(self):
+        template = (PKG / "panel_template.py").read_text(encoding="utf-8")
+        guides = template[template.index('id="guided-mode"'):template.index('id="voice-ready-overview"')]
+        self.assertEqual(guides.count("data-open-proposals"), 2)
+        self.assertEqual(guides.count("data-open-results"), 2)
+        self.assertEqual(guides.count("data-open-queue"), 2)
+        self.assertNotIn('data-service="apply_policy"', guides)
+        self.assertNotIn("incolla l'hash", guides)
+        self.assertIn("apply_alexa_yaml_plan", guides)
+        self.assertIn("expected_source_hash", guides)
+
+    def test_contextual_links_filter_the_actual_plan_without_selecting_queue_actions(self):
+        result = self.run_js("""
+          render=()=>{};globalThis.requestAnimationFrame=fn=>fn();
+          state.data={reports:{build_policy_editor:report({}),build_rename_advisor:report({})}};
+          const policy=normalizePlanRow('build_policy_editor','Policy','manual_review_actions',
+            {service:'policy_add_ignore_entry',data:{key:'example',value:'light.a'}},0);
+          const rename=normalizePlanRow('build_rename_advisor','Names','manual_review_actions',
+            {id:'one',service:'rename_endpoint',data:{entity_id:'light.a',new_name:'New'}},0);
+          const other=normalizePlanRow('build_rename_advisor','Names','manual_review_actions',
+            {id:'two',service:'rename_endpoint',data:{entity_id:'light.b',new_name:'New'}},1);
+          state.planRows=[policy,rename,other];
+          const capture=()=>[state.view,state.planFilter,planRowsForFilter().map(row=>row.id)];
+          openResolveItem(canonicalSourceTarget({report_key:'build_policy_editor'}));
+          const policyView=capture();
+          openResolveItem(canonicalSourceTarget({report_key:'build_rename_advisor'}));
+          const renameView=capture();
+          const row=finding('name','rooms','current',{source_refs:[{report_key:'build_rename_advisor',
+            file:'synthetic_20261020_125000.json'}],actions:[{service:'rename_endpoint',data:{new_name:'New',entity_id:'light.a'}}]});
+          const item=canonicalResolveItem(row,{report:report({})});
+          const details=resolveFocusedDetail(item);
+          flatten(details).find(node=>node.textContent==='Apri le proposte collegate').events.click();
+          process.stdout.write(JSON.stringify({policyView,renameView,linked:capture(),findingIds:state.linkedFindingIds,
+            queue:state.selectedActions.size,open:elements.get('detail-plans').open,expected:rename.id}));
+        """)
+        self.assertEqual(result["policyView"][:2], ["yaml", "build_policy_editor"])
+        self.assertEqual(len(result["policyView"][2]), 1)
+        self.assertEqual(result["renameView"][:2], ["rooms", "build_rename_advisor"])
+        self.assertEqual(len(result["renameView"][2]), 2)
+        self.assertEqual(result["linked"], ["rooms", "linked", [result["expected"]]])
+        self.assertEqual(result["findingIds"], ["name"])
+        self.assertTrue(result["open"])
+        self.assertEqual(result["queue"], 0)
+
+    def test_replaced_source_needs_explicit_navigation(self):
+        result = self.run_js("""
+          state.view='dashboard';render=()=>{};globalThis.requestAnimationFrame=fn=>fn();
+          let prompts=0; globalThis.window={confirm:()=>++prompts===2};
+          state.data={reports:{build_rename_advisor:report({})}};
+          const target=canonicalSourceTarget({report_key:'build_rename_advisor',file:'old.json'});
+          openResolveItem(target);const first=state.view;openResolveItem(target);
+          process.stdout.write(JSON.stringify({first,second:state.view,prompts}));
+        """)
+        self.assertEqual(result, {"first": "dashboard", "second": "rooms", "prompts": 2})
+
+    def test_export_and_rollback_only_show_the_selected_artifacts(self):
+        result = self.run_js("""
+          render=()=>{};const requests=[];
+          const records=[{file:'recoverable.json',path:'a',recoverable:1},{file:'empty.json',path:'b',recoverable:0}];
+          state.data={reports:{apply_repair_plan:report({}, {}, {history:records}),
+            apply_autofix_plan:report({}, {}, {history:[{file:'unsupported.json',path:'c',recoverable:1}]})}};
+          buildHistoryRows();renderHistoryActions();
+          const select=elements.get('rollback-report');
+          const choices=select.children.map(option=>option.value);
+          authFetch=async(url,request)=>{requests.push(JSON.parse(request.body));return {ok:true};};
+          readJson=async()=>({ok:true,report_file:'result.json'});
+          loadData=async()=>{state.data.reports[requests.at(-1).service]=report(
+            {results:[{service:'rename_group',data:{group_name:'Example'},status:'DRY_RUN'}],
+            artifact_name:'summary.csv',format:'csv'}, {rows:1},
+            {file:'result.json',observation:requests.at(-1).service==='export_report'?{}:{execute:false}});};
+          await runAction('rollback_apply_report'); await previewRollback();
+          select.value='c';await previewRollback();
+          const initial=requests.length;
+          select.value='a';await previewRollback();
+          const rollback=content(elements.get('rollback-status'));
+          const artifact=await runAction('export_report',{format:'csv'});renderHistoryActions();
+          process.stdout.write(JSON.stringify({choices,initial,requests,rollback,artifact:artifact.message,
+            history:elements.get('export-artifact').textContent}));
+        """)
+        self.assertEqual(result["choices"], ["", "a"])
+        self.assertEqual(result["initial"], 0)
+        self.assertEqual(result["requests"][0], {"service": "rollback_apply_report", "data": {"report_path": "a"}})
+        self.assertIn("recoverable.json", result["rollback"])
+        self.assertIn("Example", result["rollback"])
+        self.assertIn("summary.csv", result["artifact"])
+        self.assertIn("summary.csv", result["history"])
+
+    def test_deletion_capabilities_distinguish_ha_only_and_preview(self):
+        result = self.run_js("""
+          const cards=['delete_group','delete_endpoint'].map(service=>{
+            const entry=toolCatalog.find(row=>row.service===service);
+            const row=normalizePlanRow('build_room_sync_plan','Plan','manual_review_actions',
+              {service,data:{name:'Example',group_name:'Room'}},0);
+            return {availability:entry.availability,buttons:flatten(planActionCell(row)).filter(n=>n.tagName==='button').length,
+              effect:guidedActionEffect(row),execute:row.executeAllowed};
+          });
+          process.stdout.write(JSON.stringify(cards));
+        """)
+        group, device = result
+        self.assertIn("Solo anteprima", group["availability"])
+        self.assertIn("Room", group["effect"])
+        self.assertEqual(group["buttons"], 1)
+        self.assertIn("Solo servizio HA", device["availability"])
+        self.assertIn("Example", device["effect"])
+        self.assertEqual(device["buttons"], 0)
+        self.assertFalse(any(row["execute"] for row in result))
+
     def test_four_yaml_findings_are_not_multiplied_by_audit_plan_and_editor(self):
         result = self.run_js("""
           const findings=Array.from({length:4},(_,i)=>finding('yaml_'+i));

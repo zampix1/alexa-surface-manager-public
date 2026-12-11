@@ -73,7 +73,8 @@ class AdvancedToolsStructure(unittest.TestCase):
             self.assertIn(f'"{label}"', self.js, label)
         for label in ('"Sola lettura"', '"Anteprima"', '"Modifica"'):
             self.assertIn(label, self.js, label)
-        self.assertIn(' strumenti visualizzati"', self.js)
+        self.assertIn("new Set(entries.map(entry => entry.service)).size", self.js)
+        self.assertIn('entries.length + " varianti"', self.js)
 
     def test_card_shows_title_before_technical_name(self):
         fn = self.js.split("function toolCardEl(", 1)[1].split("\n    function ", 1)[0]
@@ -88,7 +89,7 @@ class AdvancedToolsStructure(unittest.TestCase):
             self.assertNotIn(gone, catalog, gone)
 
     def test_menu_and_cards_share_payload_builder(self):
-        # both the legacy expert menu binding and the card button use the
+        # both the contextual shortcuts and the card button use the
         # extracted payload builder — one contract, one implementation.
         self.assertEqual(self.js.count("servicePayloadFor(service, button.dataset.preset"), 1)
         self.assertEqual(self.js.count(
@@ -149,11 +150,11 @@ class AdvancedToolsStructure(unittest.TestCase):
         self.assertIn("@media (max-width: 1100px)", self.css)
         self.assertIn(".tool-cards", self.css)
 
-    def test_expert_menu_and_safety_bindings_unchanged(self):
-        # legacy expert menu retained (collapsed) with its pinned anchors
-        for marker in ('id="command-menu"', "Modalità esperto",
-                       'button data-service="prune_reports"'):
-            self.assertIn(marker, self.tpl, marker)
+    def test_single_catalogue_and_safety_bindings(self):
+        self.assertNotIn('class="command-groups"', self.tpl)
+        self.assertEqual(self.tpl.count('id="command-menu"'), 1)
+        self.assertIn('service: "prune_reports"', self.js)
+        self.assertIn('document.createElement("details")', self.js.split("function toolCardEl(", 1)[1].split("function renderToolCards", 1)[0])
         # queue/execute safety surface untouched
         for marker in ('id="queue-select-visible"', 'id="queue-clear"',
                        'id="queue-dry-run"', 'id="queue-execute"',

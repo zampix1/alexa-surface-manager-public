@@ -63,10 +63,9 @@ class TerminologyContract(unittest.TestCase):
                      "build_voice_ready_report", "apply_repair_plan",
                      "build_native_discovery_preview"):
             self.assertIn(keep, self.js, f"internal id lost: {keep}")
-        for attr in ('data-service="build_homeless_triage"',
-                     'data-service="build_repair_plan"',
-                     'data-service="run_voice_ready_check"'):
-            self.assertIn(attr, self.html, f"data-service id lost: {attr}")
+        for key in ("build_homeless_triage", "build_repair_plan", "run_voice_ready_check"):
+            self.assertIn(f'service: "{key}"', self.js)
+        self.assertIn('data-service="run_voice_ready_check"', self.html)
 
     # --- template normal-mode strings ---
     def test_risk_badges_italian(self):
@@ -86,8 +85,12 @@ class TerminologyContract(unittest.TestCase):
             self.assertIn(present, self.html, f"missing UI label: {present}")
 
     def test_service_count_attrs_present(self):
-        # sanity: advanced command menu still exposes technical data-service ids
-        self.assertGreaterEqual(len(re.findall(r'data-service="', self.html)), 40)
+        # Every shortcut maps to an entry in the one searchable catalogue.
+        catalog = self.js.split("const toolCatalog = [", 1)[1].split("];", 1)[0]
+        ids = set(re.findall(r'service: "([a-z_]+)"', catalog))
+        self.assertEqual(len(ids), 59)
+        self.assertTrue(set(re.findall(r'data-service="([a-z_]+)"', self.html)) <= ids)
+        self.assertNotIn('class="command-groups"', self.html)
 
 
 if __name__ == "__main__":

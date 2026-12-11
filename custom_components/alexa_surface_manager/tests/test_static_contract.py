@@ -286,7 +286,7 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
             'Applica modifiche in sicurezza',
             'risk-badge',
             'data-open-expert',
-            'Modalità esperto',
+            'Apri il catalogo degli strumenti',
             'renderLandingStatus',
         ):
             self.assertIn(marker, panel_text, f"missing IA marker: {marker!r}")
@@ -315,7 +315,7 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
             'data-view="dashboard"',
             'data-view="rooms"',
             'data-view="yaml"',
-            'data-view="actions"',
+            'data-open-queue',
             '["dashboard", "Stato"]',
             '["actions", "Applica"]',
             'data-open-expert',
@@ -334,8 +334,8 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
             'id="safe-apply-guide"',
             "1 · Anteprima",
             "2 · Rivedi",
-            "3 · Copia hash",
-            "4 · Applica",
+            "3 · File di configurazione",
+            "4 · Conferma in coda",
             "5 · Verifica",
             "recommended_expected_source_hash",
             'id="command-menu"',
@@ -370,15 +370,15 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
     def test_panel_uses_collapsed_mobile_command_menu(self) -> None:
         panel_text = PANEL_TEXT
         self.assertIn('class="quickbar"', panel_text)
-        self.assertIn('class="command-menu"', panel_text)
-        self.assertIn('class="command-groups"', panel_text)
+        self.assertNotIn('class="command-menu"', panel_text)
+        self.assertIn('class="tool-groups"', panel_text)
         self.assertIn('id="view-tabs"', panel_text)
         self.assertIn("const viewTabs", panel_text)
         self.assertIn("function applyViewVisibility()", panel_text)
         self.assertIn('button.title = count + " righe nei report; possono riferirsi allo stesso oggetto"', panel_text)
         self.assertIn('data-views="dashboard"', panel_text)
         self.assertIn(".view-hidden", panel_text)
-        self.assertIn("max-height: 48vh", panel_text)
+        self.assertIn("max-height: 40vh", panel_text)
         self.assertIn('id="voice-ready-overview"', panel_text)
         self.assertIn("function renderVoiceReadyOverview()", panel_text)
         self.assertIn("dashboard-mode", panel_text)
@@ -426,7 +426,7 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
         self.assertIn("function renderMasterDetail()", panel_text)
         self.assertIn("function masterDetailItems(view)", panel_text)
         self.assertIn("function priorityItem(item, index)", panel_text)
-        self.assertIn("function openReportDetail(reportId, scope, insightFilter)", panel_text)
+        self.assertIn("function openReportDetail(reportId, scope, insightFilter, target = {})", panel_text)
         self.assertIn("function renderDetailCounts()", panel_text)
         self.assertIn('id="detail-room-audit"', panel_text)
         self.assertIn('id="detail-room-sync"', panel_text)
@@ -545,10 +545,10 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
         self.assertIn("SERVICE_SUGGEST_HA_AREAS_FROM_ALEXA", action_services)
         self.assertIn("SERVICE_SYNC_ROOMS_FROM_HA_AREAS", dry_run_services)
         self.assertIn("remove_wrong_groups", panel_text)
-        self.assertIn('data-preset="external"', panel_text)
-        self.assertIn('data-service="export_report"', panel_text)
-        self.assertIn('data-service="start_discovery"', panel_text)
-        self.assertIn('data-service="apply_ha_area_suggestions"', panel_text)
+        self.assertIn('preset: "external"', panel_text)
+        self.assertIn('service: "export_report"', panel_text)
+        self.assertIn('service: "start_discovery"', panel_text)
+        self.assertIn('service: "apply_ha_area_suggestions"', panel_text)
         self.assertIn("report_prefix", panel_text)
 
     def test_panel_exposes_inventory_policy_sections(self) -> None:
@@ -625,7 +625,7 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
         self.assertIn("Dispositivi nella stanza", panel_text)
         self.assertIn("function buildRoomMembershipRows", panel_text)
         self.assertIn("build_room_assignment_editor", panel_text)
-        self.assertIn("Room assignment", panel_text)
+        self.assertIn("Assegna stanze", panel_text)
         self.assertIn("function buildRoomAssignmentRows", panel_text)
         self.assertIn("build_homeless_triage", panel_text)
         self.assertIn("build_rename_advisor", panel_text)
@@ -998,7 +998,7 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
         self.assertIn("ignore_path", service_fields)
         self.assertNotIn("execute", service_fields)
         self.assertIn("SERVICE_BUILD_ROOM_ASSIGNMENT_EDITOR", panel_text)
-        self.assertIn("Room assignment", panel_text)
+        self.assertIn("Assegna stanze", panel_text)
         self.assertIn("buildRoomAssignmentRows", panel_text)
 
     def test_master_feature_create_plan_contract_is_report_only(self) -> None:
@@ -1835,7 +1835,7 @@ class AlexaSurfaceManagerStaticContractTest(unittest.TestCase):
         self.assertIn("SERVICE_PRUNE_REPORTS", panel_text)
         self.assertIn("SERVICE_CHECK_ALEXA_SESSION", panel_text)
         self.assertIn("SERVICE_PRUNE_REPORTS,", panel_text)
-        self.assertIn('button data-service="prune_reports"', panel_text)
+        self.assertIn('service: "prune_reports"', panel_text)
         self.assertIn("buildAttentionRows", panel_text)
         self.assertIn('"Next actions"', panel_text)
         self.assertIn("buildVoiceReadyRows", panel_text)

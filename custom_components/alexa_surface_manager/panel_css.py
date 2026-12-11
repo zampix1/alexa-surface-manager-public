@@ -173,48 +173,6 @@ PANEL_CSS = """    :root {
       background: rgba(255, 255, 255, 0.16);
       color: var(--text);
     }
-    .command-menu {
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--panel);
-    }
-    .command-menu > summary {
-      cursor: pointer;
-      list-style: none;
-      padding: 9px 11px;
-      color: var(--text);
-      font-weight: 650;
-    }
-    .command-menu > summary::-webkit-details-marker { display: none; }
-    .command-menu > summary::before {
-      content: "+";
-      display: inline-block;
-      width: 18px;
-      color: var(--accent);
-      font-weight: 700;
-    }
-    .command-menu[open] > summary::before { content: "-"; }
-    .command-groups {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 10px;
-      padding: 0 10px 10px;
-    }
-    .command-group {
-      border-top: 1px solid var(--line);
-      padding-top: 10px;
-    }
-    .command-group-title {
-      margin: 0 0 8px;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0;
-      text-transform: uppercase;
-    }
-    .command-group .toolbar {
-      align-items: stretch;
-    }
     .metrics {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -753,8 +711,7 @@ PANEL_CSS = """    :root {
       .view-tabs button {
         padding: 7px 9px;
       }
-      .quickbar button,
-      .command-group button {
+      .quickbar button {
         min-width: 0;
         white-space: normal;
       }
@@ -780,20 +737,6 @@ PANEL_CSS = """    :root {
       }
       .workflow-card-actions {
         grid-template-columns: 1fr;
-      }
-      .command-menu > summary {
-        padding: 8px 9px;
-      }
-      .command-groups {
-        grid-template-columns: 1fr;
-        gap: 8px;
-        max-height: 48vh;
-        overflow: auto;
-      }
-      .command-group .toolbar {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
       }
       .voice-overview-head {
         display: grid;
@@ -872,7 +815,7 @@ PANEL_CSS = """    :root {
     .tutorial-warn { border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 8px; }
     .tutorial-warn p { margin: 3px 0; color: var(--warn); font-size: 13px; }
     /* N6-C1 simplified overview */
-    .overview { display: flex; flex-direction: column; gap: 16px; max-width: 1000px; }
+    .overview { display: flex; flex-direction: column; gap: 10px; max-width: 1000px; }
     .overview-hero { border: 1px solid var(--line); border-left: 4px solid var(--muted); background: var(--panel); border-radius: 12px; padding: 18px 20px; }
     .overview-hero.ok { border-left-color: var(--ok); }
     .overview-hero.attenzione { border-left-color: var(--warn); }
@@ -1005,7 +948,9 @@ PANEL_CSS = """    :root {
     .tool-card-title { font-weight: 650; font-size: 14px; min-width: 0; }
     .tool-card-head .risk-badge { flex-shrink: 0; }
     .tool-card-desc { margin: 0; font-size: 13px; color: var(--muted); }
-    .tool-card-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: auto; }
+    .tool-card-meta { margin-top: auto; font-size: 13px; color: var(--muted); }
+    .tool-card-meta summary { cursor: pointer; }
+    .tool-card-meta[open] summary { margin-bottom: 6px; }
     .tool-card-meta code { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; word-break: break-all; }
     .tool-card-foot { display: flex; }
     .tool-availability { margin: 0; font-size: 12px; font-style: italic; }
@@ -1059,6 +1004,40 @@ PANEL_CSS = """    :root {
       main { padding: 12px; }
     }
 
-    .guided-search-label { display: block; font-weight: 600; margin: 20px 0 6px; }
+    .guided-search-label { display: block; font-weight: 600; margin: 10px 0 0; }
     .guided-search { width: min(100%, 520px); padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+
+    /* One catalogue. Only the three mode switches follow a narrow viewport. */
+    #status[hidden], #attention-banner:empty, .quick-actions[hidden] { display: none; }
+    #status { overflow-wrap: anywhere; min-height: 0; }
+    .path-help, .evidence-help { padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .path-help > summary, .evidence-help > summary, .review-guide > summary,
+    .catalog-filters > summary, #discovery-form > summary { cursor: pointer; font-weight: 600; }
+    .review-guide[open] > summary, .catalog-filters[open] > summary { margin-bottom: 10px; }
+    .catalog-filters { padding: 8px 0; }
+    .catalog-filters .filters { margin: 10px 0; }
+    .tool-card, .guided-worklist > *, .tool-controls, .tool-group { min-width: 0; }
+    .guided-object-list { max-height: 60vh; overflow-y: auto; }
+    .guided-object-detail, #execute-controls, .report-detail, #discovery-form { scroll-margin-top: 68px; }
+    #discovery-form[open] summary { padding-bottom: 12px; }
+    #tool-search, .guided-search { min-height: 42px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    @media (max-width: 760px) {
+      header { display: contents; }
+      header h1 { font-size: 17px; margin: 10px 12px 2px; }
+      .mode-bar {
+        position: sticky; top: 0; z-index: 20; margin: 0; padding: 7px 10px;
+        background: var(--bg); display: grid; grid-template-columns: auto auto minmax(0, 1fr);
+        border-bottom: 1px solid var(--line); gap: 5px;
+      }
+      .mode-bar button { padding: 5px 8px; font-size: 13px; min-height: 40px; white-space: normal; }
+      header .attention-banner, header .section-nav, header #status { margin: 6px 12px; overflow-wrap: anywhere; }
+      .section-nav .view-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+      .guided-object-list { max-height: 40vh; }
+      .guided-object-detail, .overview-hero { padding: 14px; }
+      .overview-title { font-size: 20px; }
+      .tool-controls, .tool-controls input, .catalog-filters { width: 100%; }
+      .guided-worklist, .tool-cards { grid-template-columns: minmax(0, 1fr); }
+      .advanced-tools, .action-panel, .safe-apply-guide { overflow-wrap: anywhere; }
+    }
 """

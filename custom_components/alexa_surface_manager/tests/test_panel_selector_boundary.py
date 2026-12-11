@@ -98,6 +98,36 @@ class PanelSelectorBoundaryTest(unittest.TestCase):
         )
         self.assertEqual(cleaned, {"master_entity": "light.example"})
 
+    def test_light_plan_requires_three_distinct_entities_and_preserves_matter_option(self):
+        view = self.ns["AlexaSurfaceManagerPanelActionView"]()
+        service = "build_master_feature_create_plan"
+        data = {"power_entity": "switch.relay", "master_entity": "light.virtual", "feature_entity": "light.bulb"}
+        for invalid in ({}, {**data, "power_entity": "cover.test"}, {**data, "feature_entity": "light.virtual"},
+                        {**data, "master_entity": "light.bad id"}, {**data, "verified_matter": "false"}):
+            with self.subTest(invalid=invalid):
+                result = complete(view.post(self.request(invalid, execute=False, service=service)))
+                self.assertFalse(result["body"]["ok"])
+        self.assertEqual(self.calls, [])
+        request = {**data, "verified_matter": True, "supported_features": ["brightness"]}
+        result = complete(view.post(self.request(request, execute=False, service=service)))
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(self.calls[0][0][2], request)
+        self.assertNotIn("verified_matter", panel._clean_action("list_rooms", request))
+
+    def test_empty_or_invalid_policy_entries_never_select_all_suggestions(self):
+        view = self.ns["AlexaSurfaceManagerPanelActionView"]()
+        service = "build_approved_policy_plan"
+        for entries in (None, [], [None], [{}], [{"key": "unsupported", "value": "a"}],
+                        [{"canonical_key": "homeless_names", "value": " "}]):
+            with self.subTest(entries=entries):
+                result = complete(view.post(self.request({"entries": entries}, execute=False, service=service)))
+                self.assertFalse(result["body"]["ok"])
+        self.assertEqual(self.calls, [])
+        data = {"entries": [{"canonical_key": "homeless_names", "value": "Example"}]}
+        result = complete(view.post(self.request(data, execute=False, service=service)))
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(self.calls[0][0][2], data)
+
     def test_voice_report_room_and_command_filters_reach_dispatch_unchanged(self):
         view = self.ns["AlexaSurfaceManagerPanelActionView"]()
         filters = {"rooms": ["Room A", "Room B"], "commands": ["covers"]}

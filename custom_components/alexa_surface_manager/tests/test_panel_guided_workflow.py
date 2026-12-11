@@ -52,6 +52,57 @@ class GuidedPanelBehaviour(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr[-4000:])
         return json.loads(result.stdout)
 
+    def test_light_and_policy_forms_never_submit_empty_requests(self):
+        result = self.run_js("""
+          let opened = 0, selection = 0, requests = [];
+          openLightPlan = () => opened++;
+          openPolicySelection = () => selection++;
+          authFetch = async (url, opts) => {requests.push(JSON.parse(opts.body)); return {ok:true};};
+          readJson = async () => ({ok:true});
+          const light = "build_master_feature_create_plan", policy = "build_approved_policy_plan";
+          const data = {master_entity:"light.master", power_entity:"switch.power", feature_entity:"light.bulb",
+            verified_matter:true, supported_features:["brightness","color_temperature"]};
+          await runAction(light);
+          await runAction(light,{...data,master_entity:"light.bulb"});
+          await runAction(light,{...data,power_entity:"cover.example"});
+          await runAction(policy,{entries:[]});
+          await runAction(light,data,{reload:false});
+          await runAction(policy,{entries:[{key:"homeless_names",value:"Example"}]},{reload:false});
+          const suggestions = lightPlanSuggestions({inventory:{available:true,data:{endpoints:[
+            {entity_id:"light.bulb"},{entity_id:"switch.power"},{entity_id:"cover.other"},{entity_id:"light.bulb"}
+          ]}}});
+          process.stdout.write(JSON.stringify({opened,selection,requests,suggestions}));
+        """)
+        self.assertEqual((result["opened"], result["selection"]), (3, 1))
+        self.assertEqual(len(result["requests"]), 2)
+        self.assertTrue(result["requests"][0]["data"]["verified_matter"])
+        self.assertEqual(result["requests"][0]["data"]["supported_features"], ["brightness", "color_temperature"])
+        self.assertEqual(result["requests"][1]["data"]["entries"], [{"key": "homeless_names", "value": "Example"}])
+        self.assertEqual(result["suggestions"], ["light.bulb", "switch.power"])
+
+    def test_light_preview_renders_only_confirmed_ready_snippets(self):
+        result = self.run_js("""
+          const output = document.createElement("div");
+          const row = {status:"ready", verified_matter:true, master_entity:"light.master", name:"Example",
+            inferred_supported_features:["brightness"],supported_features:["brightness","color"],
+            snippets:{package_yaml:"A",alexa_yaml:"B",semantic_policy_yaml:"C"}};
+          renderLightPlan(output,row,true);
+          const text = flatten(output).map(node=>node.textContent).join(" ");
+          const snippets = () => flatten(output).filter(node=>node.tagName==="textarea").map(node=>node.value);
+          const ready = snippets();
+          renderLightPlan(output,row,false);
+          const uncertain = snippets();
+          renderLightPlan(output,{...row,status:"blocked",errors:["verified_matter_requires_matter_feature"]},false);
+          process.stdout.write(JSON.stringify({text,ready,uncertain,blocked:snippets(),
+            reason:flatten(output).map(node=>node.textContent).join(" ")}));
+        """)
+        self.assertEqual(result["ready"], ["A", "C", "B"])
+        self.assertIn("Template Matter", result["text"])
+        self.assertIn("Da verificare", result["text"])
+        self.assertEqual(result["uncertain"], [])
+        self.assertEqual(result["blocked"], [])
+        self.assertIn("non risulta registrata da Matter", result["reason"])
+
     def test_fresh_stale_missing_and_failed_observations(self):
         result = self.run_js("""
           process.stdout.write(JSON.stringify({

@@ -57,8 +57,30 @@ class VerifiedMatterCreatePlanTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(snippet.encode()).hexdigest(),
                          "9f538ea46fe3322bdee45a23fba73c53f9f77eca2a243428e235ba9280ad980e")
 
+    def test_invalid_entities_and_feedback_loops_never_generate_snippets(self):
+        for invalid in ({"power_entity": "light.fixture_bulb"}, {"feature_entity": "switch.fixture"},
+                        {"power_entity": "switch.fixture\ninvalid"}, {"master_entity": "light.fixture_bulb"}):
+            with self.subTest(invalid=invalid):
+                report = self._plan(**invalid)
+                self.assertEqual(report["status"], "blocked")
+                self.assertEqual(report["counts"]["snippets"], 0)
+                self.assertEqual(report["counts"]["suggested_actions"], 0)
+
+    def test_preview_identifies_template_and_exact_scripts(self):
+        report = self._plan(supported_features=["brightness"])
+        self.assertEqual(report["status"], "preview")
+        row = report["rows"][0]
+        self.assertEqual(row["template_type"], "scripts")
+        self.assertFalse(row["verified_matter"])
+        self.assertEqual(row["required_scripts"], [
+            "script.matter_shelly_master_off", "script.matter_shelly_master_on", "script.matter_shelly_master_set_level",
+        ])
+
     def test_verified_plan_routes_every_action_through_bound_service(self):
         row = self._plan(verified_matter=True, feature_platform="matter")["rows"][0]
+        self.assertTrue(row["verified_matter"])
+        self.assertEqual(row["template_type"], "verified_matter")
+        self.assertEqual(row["required_scripts"], [])
         self.assertEqual(row["status"], "ready")
         light = yaml.safe_load(row["snippets"]["package_yaml"])["template"][0]["light"][0]
         for name in ("turn_on", "turn_off", "set_level", "set_temperature", "set_hs", "set_rgb"):

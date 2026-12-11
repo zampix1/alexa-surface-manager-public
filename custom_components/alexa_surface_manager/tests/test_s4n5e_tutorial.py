@@ -24,14 +24,14 @@ class TutorialGuidedModeTest(unittest.TestCase):
             self.assertIn(marker, TEMPLATE, marker)
 
     def test_six_steps(self):
-        for step in ("1. Controlla stato", "2. Genera proposta (anteprima)",
-                     "3. Rivedi report", "4. Copia/verifica hash",
-                     "5. Esegui con conferma", "6. Verifica risultato"):
+        for step in ("1. Controlla stato", "2. Scegli una proposta",
+                     "3. Rivedi il risultato", "4. Esposizione e regole",
+                     "5. Conferma in coda", "6. Verifica il risultato"):
             self.assertIn(step, TEMPLATE, step)
 
     def test_safety_copy(self):
-        self.assertIn("execute + confirm", TEMPLATE)
-        self.assertIn("se l'hash non corrisponde", TEMPLATE)
+        self.assertIn("digita <code>EXECUTE</code> e conferma", TEMPLATE)
+        self.assertIn("Se differiscono, genera una nuova anteprima.", TEMPLATE)
         self.assertIn("recommended_expected_source_hash", TEMPLATE)
         self.assertIn("private/non ufficiali", TEMPLATE)
 
@@ -46,7 +46,7 @@ class TutorialGuidedModeTest(unittest.TestCase):
 
     def test_expert_and_public_name_preserved(self):
         self.assertIn('id="command-menu"', TEMPLATE)
-        self.assertIn("Modalità esperto", TEMPLATE)
+        self.assertIn("Apri il catalogo degli strumenti", TEMPLATE)
         self.assertIn("Alexa Surface Manager", TEMPLATE)
 
 

@@ -84,6 +84,30 @@ class SemanticPolicyPathTest(unittest.TestCase):
         self.assertEqual(model["missing_optional_files"], [])
         self.assertEqual(len(model["read_errors"]), 2)
 
+    def test_verified_matter_light_preview_detects_cct_without_inventing_rgb(self) -> None:
+        feature = SimpleNamespace(attributes={"supported_color_modes": ["color_temp"], "rgb_color": [255, 227, 162]})
+        self.hass.states = SimpleNamespace(get=lambda entity: feature if entity == "light.bulb" else None)
+        args = dict(master_entity="light.fixture_master", power_entity="switch.relay",
+                    feature_entity="light.bulb", verified_matter=True)
+        for platform, expected in (("matter", "preview"), ("other", "blocked")):
+            with self.subTest(platform=platform):
+                self.hass._entity_registry = SimpleNamespace(async_get=lambda _: SimpleNamespace(platform=platform))
+                self._run(fa.SERVICE_BUILD_MASTER_FEATURE_CREATE_PLAN, **args)
+                report = self.hass.data[fa.DOMAIN]["last_master_feature_create_plan"]
+                self.assertEqual(report["status"], expected)
+                row = report["rows"][0]
+                self.assertEqual(row["inferred_supported_features"], ["brightness", "color_temperature"])
+                self.assertEqual(row["supported_features"], row["inferred_supported_features"])
+                self.assertEqual(bool(row["snippets"]), platform == "matter")
+                self.assertEqual(self.client.fetch_calls, 0)
+
+    def test_feature_inference_respects_declared_modes_and_legacy_attributes(self):
+        infer = fa._supported_features_from_light_attrs
+        self.assertEqual(infer({"supported_color_modes": ["onoff"], "brightness": 22}), [])
+        self.assertEqual(infer({"rgb_color": [1, 2, 3], "brightness": 22}), ["brightness", "color"])
+        self.assertEqual(infer({"supported_color_modes": ["xy", "color_temp"]}),
+                         ["brightness", "color_temperature", "color"])
+
     def test_service_form_does_not_prepopulate_a_policy_override(self) -> None:
         metadata = yaml.safe_load((Path(fa.__file__).parent / "services.yaml").read_text(encoding="utf-8"))
         for service in SEMANTIC_SCHEMAS:

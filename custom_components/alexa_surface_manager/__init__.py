@@ -3866,11 +3866,17 @@ def _supported_features_from_light_attrs(attrs: dict[str, Any]) -> list[str]:
         if str(mode).strip()
     }
     features: set[str] = set()
-    if attrs.get("brightness") is not None or modes - {"onoff", "unknown"}:
+    # HA can derive RGB/HS values for a white-only lamp. Prefer its declared
+    # modes over converted state attributes when detecting capabilities.
+    if modes - {"onoff", "unknown"} or (not modes and attrs.get("brightness") is not None):
         features.add("brightness")
-    if attrs.get("color_temp") is not None or attrs.get("color_temp_kelvin") is not None or "color_temp" in modes:
+    if "color_temp" in modes or (
+        not modes and any(attrs.get(key) is not None for key in ("color_temp", "color_temp_kelvin"))
+    ):
         features.add("color_temperature")
-    if attrs.get("hs_color") is not None or attrs.get("rgb_color") is not None or modes & {"hs", "rgb", "rgbw", "rgbww", "xy"}:
+    if modes & {"hs", "rgb", "rgbw", "rgbww", "xy"} or (
+        not modes and any(attrs.get(key) is not None for key in ("hs_color", "rgb_color"))
+    ):
         features.add("color")
     return [feature for feature in ("brightness", "color_temperature", "color") if feature in features]
 
@@ -4106,16 +4112,18 @@ def _master_feature_create_plan_report(
         errors.append("missing_name")
     if not master_entity:
         errors.append("missing_master_entity")
-    elif _entity_domain(master_entity) != "light":
+    elif not re.fullmatch(r"light\.[a-z0-9_]+", master_entity):
         errors.append("master_entity_must_be_light")
     if not power_entity:
         errors.append("missing_power_entity")
-    elif _entity_domain(power_entity) not in {"switch", "light"}:
-        warnings.append("power_entity_is_not_switch_or_light")
+    elif not re.fullmatch(r"(?:switch|light)\.[a-z0-9_]+", power_entity):
+        errors.append("power_entity_is_not_switch_or_light")
     if not feature_entity:
         errors.append("missing_feature_entity")
-    elif _entity_domain(feature_entity) != "light":
-        warnings.append("feature_entity_is_not_light")
+    elif not re.fullmatch(r"light\.[a-z0-9_]+", feature_entity):
+        errors.append("feature_entity_is_not_light")
+    if all((master_entity, power_entity, feature_entity)) and len({master_entity, power_entity, feature_entity}) != 3:
+        errors.append("distinct_entities_required")
     if not normalized_features:
         warnings.append("supported_features_not_detected")
 
@@ -4239,6 +4247,12 @@ def _master_feature_create_plan_report(
         "feature_entity": feature_entity,
         "supported_features": normalized_features,
         "inferred_supported_features": inferred_supported_features,
+        "master_exists": bool(entity_exists.get(master_entity)),
+        "verified_matter": verified_matter,
+        "template_type": "verified_matter" if verified_matter else "scripts",
+        "required_scripts": sorted(set(re.findall(
+            r"(?m)^\s*- service: (script\.matter_shelly_master_[a-z_]+)$", snippets.get("package_yaml", "")
+        ))),
         "package_path": package_path,
         "yaml_path": yaml_path,
         "semantic_policy_path": semantic_policy_path,
@@ -4248,6 +4262,7 @@ def _master_feature_create_plan_report(
         "suggested_actions": suggested_actions,
     }
     return {
+        "status": "blocked" if errors else "preview",
         "source_yaml_path": yaml_path,
         "source_package_path": package_path,
         "source_semantic_policy_path": semantic_policy_path,

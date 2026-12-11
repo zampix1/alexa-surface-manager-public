@@ -9,9 +9,10 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
-from test_c3_confirm_gating import fa
+from test_c3_confirm_gating import FakeCall, FakeHass, fa
+from test_configured_ignore_paths import SchemaAwareServices
 
 panel = importlib.import_module("alexa_surface_manager.panel")
 proof = importlib.import_module("alexa_surface_manager.panel_evidence")
@@ -163,6 +164,74 @@ class BoundPreview(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("data", reports["build_room_sync_plan"])
         self.assertEqual((await self.call(token))[0], 409)
         self.assertFalse(self.writes)
+
+    async def test_rollback_requires_explicit_recoverable_history(self):
+        path = self.directory / "apply_repair_plan_20261201_120000.json"
+        row = {"section": "rooms", "ok": True, "status": "EXECUTED",
+               "rollback_action": {"service": "rename_endpoint", "data": {"new_name": "Original"}}}
+        for execute, ok, count in [(False, True, 0), (True, False, 0), (True, True, 1)]:
+            payload = {"execute": execute, "results": [{**row, "ok": ok}]}
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            self.assertEqual(panel._report_history(self.directory, "apply_repair_plan")[0]["recoverable"], count)
+            if not count:
+                with self.assertRaises(proof.PanelRejected):
+                    panel._check_rollback_path(self.directory, {"report_path": str(path)})
+        panel._check_rollback_path(self.directory, {"report_path": str(path)})
+        for data in ({}, {"report_path": str(self.file)}, {"report_path": str(path), "plan_path": str(self.file)}):
+            with self.assertRaises(proof.PanelRejected):
+                panel._check_rollback_path(self.directory, data)
+        self.assertEqual((await self.call(service="rollback_apply_report", plan_key=None, data={}))[0], 409)
+        self.assertFalse(self.calls)
+
+    async def test_masked_identity_keeps_action_data_unchanged(self):
+        data = {"endpoint_id": "opaque", "new_name": "Next"}
+        row = panel._limit_section({"service": "rename_endpoint", "data": data})
+        self.assertEqual(row["data"], data)
+        self.assertEqual(row["endpoint_id_masked"], panel.stable_mask("opaque"))
+
+    async def test_all_four_through_schemas_handlers_and_disk_reports(self):
+        hass = self.hass = FakeHass(str(self.directory))
+        hass.services = SchemaAwareServices()
+        client = fa.AlexaCloudClient(hass)
+        hass.data[fa.DOMAIN].update({panel.DATA_CLIENT: client, panel.CONF_OUTPUT_DIR: "."})
+        inventory = {"generated_at": self.plan["generated_at"], "endpoints": [self.endpoint],
+                     "groups": [{"name": "Room", "group_id": "g"}], "members": [], "counts": {}}
+        client.async_account_identity = AsyncMock(return_value="account")
+        client.async_fetch_inventory = AsyncMock(return_value=inventory)
+        client.async_fetch_inventory_fresh = AsyncMock(return_value=inventory)
+        client._async_login = AsyncMock(return_value=SimpleNamespace(close=AsyncMock()))
+        client._async_gql = AsyncMock(return_value={"ok": True, "status": 200, "body": {"data": {}}})
+        fa._async_register_services(hass)
+
+        async def route(domain, service, data, blocking):
+            self.assertTrue(blocking)
+            validated = hass.services.schemas[service](data)
+            await asyncio.create_task(hass.services.handlers[service](FakeCall(validated)))
+
+        hass.services.async_call = route
+        for index, (service, data) in enumerate((
+            ("rename_endpoint", {"name": "Original", "new_name": "Next"}),
+            ("rename_group", {"group_name": "Room", "new_name": "Next room"}),
+            ("add_endpoint_to_group", {"group_name": "Room", "name": "Original"}),
+            ("remove_endpoint_from_group", {"group_name": "Room", "name": "Original"}),
+        )):
+            with self.subTest(service=service):
+                self.action = {"service": service, "data": data}
+                self.plan["safe_actions"] = [self.action]
+                self.write_plan()
+                status, dry = await self.call()
+                self.assertEqual(status, 200)
+                self.assertIn("preview_token", dry)
+                self.assertEqual(client._async_gql.await_count, index)
+                status, result = await self.call(dry["preview_token"])
+                self.assertEqual(status, 200)
+                self.assertEqual(client._async_gql.await_count, index + 1)
+                self.assertNotEqual(dry["report_file"], result["report_file"])
+                disk = json.loads((self.directory / result["report_file"]).read_text(encoding="utf-8"))
+                self.assertEqual(result["report_revision"], proof.revision(disk))
+                self.assertTrue(disk["execute"])
+                self.assertTrue(disk["rows"][0]["ok"])
+                self.assertEqual((await self.call(dry["preview_token"]))[0], 409)
 
     async def test_interleaved_requests_do_not_borrow_reports(self):
         async def sample(number):
