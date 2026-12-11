@@ -104,9 +104,20 @@ Diagnostic entities:
 - `sensor.alexa_surface_manager_attention_quick_actions`
 - `binary_sensor.alexa_surface_manager_needs_attention`
 
-`binary_sensor.alexa_surface_manager_needs_attention` turns on when either the legacy
-repair findings, voice-ready critical/warning counts or post-discovery drift
-counts require attention.
+Each diagnostic sensor uses its own report. A session check alone can publish
+`ok` or `error` before the first repair plan. Missing values are unavailable,
+and zero is a valid count. Needs Attention uses the available signals from the
+session, repair, voice, post-discovery and attention reports. With no signal
+it remains unavailable. Check the actual entity IDs assigned by Home Assistant.
+
+Users with entity access can see aggregate counts and status. Detailed report
+attributes and local paths stay out of entity states. Older recorder history
+may still contain attributes saved by previous versions.
+
+Saving options reloads the active entry. Review queued actions again after
+changing the report directory or room map. Removing the last active configuration
+detaches the sidebar and services and disables HTTP handlers immediately.
+Explicit legacy YAML can keep the integration active. Reports are preserved.
 
 HTTP diagnostics:
 

@@ -20,6 +20,7 @@ from .panel_evidence import PanelRejected, capture_panel_report, revision
 from .policy_render import POLICY_KEY_META
 from .const import (
     DATA_CLIENT,
+    DATA_PANEL_REGISTERED,
     CONF_OUTPUT_DIR,
     DATA_DIAGNOSTICS_COORDINATOR,
     DEFAULT_OUTPUT_DIR,
@@ -341,15 +342,44 @@ PANEL_EXECUTE_SERVICES = {
 }
 
 PANEL_EXECUTE_CONFIRMATION = "EXECUTE"
+_HTTP_ROUTES = f"{DOMAIN}.http_routes"
 
 
 def async_register_panel_views(hass: HomeAssistant) -> None:
-    """Register AlexaSurfaceManager HTTP diagnostic views."""
-    hass.http.register_view(AlexaSurfaceManagerSummaryView())
-    hass.http.register_view(AlexaSurfaceManagerPanelDataView())
-    hass.http.register_view(AlexaSurfaceManagerPanelActionView())
-    hass.http.register_view(AlexaSurfaceManagerPanelView())
+    """Keep routes for the HTTP server lifetime, and the sidebar for the active setup."""
+    if hass.data.get(_HTTP_ROUTES) is not hass.http:
+        hass.http.register_view(AlexaSurfaceManagerSummaryView())
+        hass.http.register_view(AlexaSurfaceManagerPanelDataView())
+        hass.http.register_view(AlexaSurfaceManagerPanelActionView())
+        hass.http.register_view(AlexaSurfaceManagerPanelView())
+        hass.data[_HTTP_ROUTES] = hass.http
     _async_register_sidebar_panel(hass)
+
+
+def async_unregister_panel(hass: HomeAssistant) -> None:
+    """Disable the four retained HTTP handlers and detach the sidebar."""
+    if not hass.data.get(DOMAIN, {}).pop(DATA_PANEL_REGISTERED, False):
+        return
+    try:
+        from homeassistant.components import frontend
+    except ImportError:
+        return
+    frontend.async_remove_panel(hass, "alexa-surface-manager")
+
+
+def _active_client(hass: HomeAssistant) -> Any:
+    """HTTP routes survive removal in HA. An inactive installation serves nothing."""
+    state = hass.data.get(DOMAIN, {})
+    client = state.get(DATA_CLIENT)
+    if not state.get(DATA_PANEL_REGISTERED) or client is None:
+        raise web.HTTPNotFound()
+    return client
+
+
+def _require_same_client(hass: HomeAssistant, client: Any) -> None:
+    """Never cross a reload or an account change while awaiting request data."""
+    if _active_client(hass) is not client:
+        raise web.HTTPConflict(reason="Integration reloaded")
 
 
 def _async_register_sidebar_panel(hass: HomeAssistant) -> None:
@@ -574,6 +604,7 @@ class AlexaSurfaceManagerSummaryView(HomeAssistantView):
     async def get(self, request: web.Request) -> web.Response:
         """Handle summary requests."""
         _require_admin(request)
+        _active_client(request.app["hass"])
         return self.json(_summary(request.app["hass"]))
 
 
@@ -588,7 +619,9 @@ class AlexaSurfaceManagerPanelDataView(HomeAssistantView):
         """Handle panel-data requests."""
         _require_admin(request)
         hass: HomeAssistant = request.app["hass"]
+        client = _active_client(hass)
         data = await hass.async_add_executor_job(_load_panel_data, _report_dir(hass), _summary(hass))
+        _require_same_client(hass, client)
         return self.json(data)
 
 
@@ -701,6 +734,7 @@ def _validate_plan_input(service: str, data: dict[str, Any]) -> None:
 
 async def _dispatch_panel(hass, request, payload, service, data, execute):
     """A panel write consumes one user-, plan-, client- and target-bound preview."""
+    client = _active_client(hass)
     _validate_plan_input(service, data)
     if service == SERVICE_ROLLBACK_APPLY_REPORT:
         await hass.async_add_executor_job(_check_rollback_path, _report_dir(hass), data)
@@ -718,8 +752,8 @@ async def _dispatch_panel(hass, request, payload, service, data, execute):
         ticket = store.pop(str(payload.get("preview_token") or ""), None) if execute else None
         if execute and not ticket:
             raise PanelRejected("preview_required")
-        client = hass.data[DOMAIN][DATA_CLIENT]
         account = await client.async_account_identity()
+        _require_same_client(hass, client)
         if not account:
             raise PanelRejected("account_required")
         dry_data = {**data, "execute": False}
@@ -729,9 +763,9 @@ async def _dispatch_panel(hass, request, payload, service, data, execute):
                 raise PanelRejected("preview_changed")
             expected = ticket[2]
         await hass.async_add_executor_job(_check_plan, _report_dir(hass), key, service, dry_data)
-        if (hass.data[DOMAIN].get(DATA_CLIENT) is not client or not _is_admin_request(request)
-                or (ticket and ticket[0] <= time.monotonic())):
+        if not _is_admin_request(request) or (ticket and ticket[0] <= time.monotonic()):
             raise PanelRejected("preview_expired")
+    _require_same_client(hass, client)
     prefix = INVENTORY_REPORT_PREFIX if service == SERVICE_REFRESH_INVENTORY else service
     with capture_panel_report(prefix, account, expected) as evidence:
         await hass.services.async_call(DOMAIN, service, data, blocking=True)
@@ -741,8 +775,9 @@ async def _dispatch_panel(hass, request, payload, service, data, execute):
         "report_revision": revision(evidence.report) if evidence.file else "",
     }
     if account and not execute and evidence.valid_preview():
-        if hass.data[DOMAIN].get(DATA_CLIENT) is not client or await client.async_account_identity() != account:
+        if hass.data.get(DOMAIN, {}).get(DATA_CLIENT) is not client or await client.async_account_identity() != account:
             raise PanelRejected("account_changed")
+        _require_same_client(hass, client)
         while len(store) >= 256:
             store.pop(next(iter(store)))
         token = secrets.token_urlsafe(32)
@@ -762,10 +797,12 @@ class AlexaSurfaceManagerPanelActionView(HomeAssistantView):
         """Handle panel action requests."""
         _require_admin(request)
         hass: HomeAssistant = request.app["hass"]
+        client = _active_client(hass)
         try:
             payload = await request.json()
         except json.JSONDecodeError:
             return self.json({"ok": False, "error": "invalid_json"}, status_code=400)
+        _require_same_client(hass, client)
         if not isinstance(payload, dict) or not isinstance(payload.get("execute", False), bool):
             return self.json({"ok": False, "error": "invalid_payload"}, status_code=400)
         service = str(payload.get("service") or "")
@@ -799,6 +836,7 @@ class AlexaSurfaceManagerPanelView(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         """Handle panel requests."""
+        _active_client(request.app["hass"])
         return web.Response(text=PANEL_HTML, content_type="text/html")
 
 

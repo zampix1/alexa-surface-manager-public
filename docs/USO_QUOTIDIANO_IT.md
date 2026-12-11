@@ -9,6 +9,22 @@ Questa guida si riferisce al candidato beta. Il catalogo presenta 59 servizi.
 Il sessantesimo, `control_master_light`, è riservato ai template delle luci
 composte. Controlla la versione del codice prima di seguire la guida.
 
+## Al primo avvio
+
+Esegui **Verifica sessione Alexa**. Il sensore della sessione può già mostrare
+`ok` oppure `error` prima del primo piano di riparazione. Se manca un dato,
+il relativo sensore resta indisponibile. Un conteggio pari a zero è valido.
+Gli utenti che possono leggere le entità vedono stati e conteggi. Percorsi
+e dettagli dei report restano consultabili nel pannello amministrativo.
+
+Salvando le opzioni, ASM si ricarica. Dopo un cambio di cartella o di mappa
+delle stanze ricontrolla le proposte e genera una nuova anteprima. I report
+esistenti restano nella cartella originale.
+
+Se disabiliti o rimuovi l'ultima configurazione, i servizi e il pannello
+scompaiono subito. Se restano attivi, verifica se hai dichiarato ASM anche in
+`configuration.yaml`. Puoi aggiungere di nuovo l'integrazione senza riavviare HA.
+
 ## Un percorso per un problema
 
 Se manca `alexa.yaml` puoi comunque controllare inventario e stanze.

@@ -7,7 +7,7 @@ They verify the minimal lifecycle contract only:
 - config entry unload forwards platform unload for ``sensor`` and
   ``binary_sensor``
 - unload returns the platform unload result
-- unload preserves global service/panel singleton flags
+- successful unload releases the entry runtime and its registered services
 - the diagnostics coordinator stores the EVENT_REPORT unsubscribe callback
 - coordinator shutdown removes the listener exactly once and is idempotent
 
@@ -69,24 +69,6 @@ class _StubDataUpdateCoordinator:
 
 
 def _install_stubs() -> None:
-    vol = types.ModuleType("voluptuous")
-
-    class _Schema:
-        def __init__(self, schema, extra=None) -> None:
-            self.schema = schema
-            self.extra = extra
-
-        def __call__(self, value):
-            return value
-
-    vol.Schema = _Schema
-    vol.Optional = lambda key, default=None: key
-    vol.Required = lambda key, default=None: key
-    vol.All = lambda *validators: validators[0] if validators else None
-    vol.Coerce = lambda typ: typ
-    vol.ALLOW_EXTRA = object()
-    sys.modules["voluptuous"] = vol
-
     _install("yarl", URL=type("URL", (), {}))
     _install("alexapy", AlexaAPI=type("AlexaAPI", (), {}), AlexaLogin=type("AlexaLogin", (), {}))
 
@@ -184,8 +166,11 @@ class FakeHass:
         self.bus = FakeBus()
         self.services = FakeServices()
         self.config_entries = FakeConfigEntries(unload_result)
+        self.entry = FakeEntry()
         self.data = {
             fa.DOMAIN: {
+                fa._ACTIVE_ENTRY: self.entry,
+                fa._REGISTERED_SERVICES: [fa.SERVICE_LIST_ROOMS],
                 fa.DATA_SERVICES_REGISTERED: True,
                 fa.DATA_PANEL_REGISTERED: True,
             }
@@ -196,7 +181,7 @@ class FakeHass:
 
 
 class FakeEntry:
-    pass
+    disabled_by = None
 
 
 class ConfigEntryUnloadTest(unittest.IsolatedAsyncioTestCase):
@@ -217,41 +202,43 @@ class ConfigEntryUnloadTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_async_unload_entry_unloads_platforms_and_returns_true(self) -> None:
         hass = self._make_hass(unload_result=True)
-        entry = FakeEntry()
+        entry = hass.entry
         result = await fa.async_unload_entry(hass, entry)
         self.assertTrue(result)
         self.assertEqual(hass.config_entries.calls, [(entry, ["sensor", "binary_sensor"])])
 
     async def test_async_unload_entry_returns_false_when_platform_unload_fails(self) -> None:
         hass = self._make_hass(unload_result=False)
-        entry = FakeEntry()
+        entry = hass.entry
         result = await fa.async_unload_entry(hass, entry)
         self.assertFalse(result)
         self.assertEqual(hass.config_entries.calls, [(entry, ["sensor", "binary_sensor"])])
 
-    async def test_async_unload_entry_preserves_global_singleton_flags_and_services(self) -> None:
+    async def test_async_unload_entry_releases_only_its_registered_services_once(self) -> None:
         hass = self._make_hass(unload_result=True)
-        entry = FakeEntry()
-        result = await fa.async_unload_entry(hass, entry)
-        self.assertTrue(result)
+        self.assertTrue(await fa.async_unload_entry(hass, FakeEntry()))
         self.assertTrue(hass.data[fa.DOMAIN][fa.DATA_SERVICES_REGISTERED])
         self.assertTrue(hass.data[fa.DOMAIN][fa.DATA_PANEL_REGISTERED])
         self.assertEqual(hass.services.removed, [])
+        self.assertTrue(await fa.async_unload_entry(hass, hass.entry))
+        self.assertTrue(await fa.async_unload_entry(hass, hass.entry))
+        self.assertNotIn(fa.DOMAIN, hass.data)
+        self.assertEqual(hass.services.removed, [(fa.DOMAIN, fa.SERVICE_LIST_ROOMS)])
 
     async def test_async_unload_entry_shuts_down_coordinator_when_present(self) -> None:
         hass = self._make_hass(unload_result=True)
         coordinator = await diag.async_get_diagnostics_coordinator(hass)
         self.assertEqual(hass.bus.remove_calls, 0)
-        result = await fa.async_unload_entry(hass, FakeEntry())
+        result = await fa.async_unload_entry(hass, hass.entry)
         self.assertTrue(result)
-        # B1b: a shut-down coordinator is popped so reload builds a fresh one.
-        self.assertNotIn(diag.DATA_DIAGNOSTICS_COORDINATOR, hass.data[fa.DOMAIN])
+        self.assertTrue(getattr(coordinator, diag.SHUTDOWN_DONE_ATTR))
+        self.assertNotIn(fa.DOMAIN, hass.data)
         self.assertEqual(hass.bus.remove_calls, 1)
 
     async def test_async_unload_entry_does_not_shutdown_coordinator_on_platform_failure(self) -> None:
         hass = self._make_hass(unload_result=False)
         await diag.async_get_diagnostics_coordinator(hass)
-        result = await fa.async_unload_entry(hass, FakeEntry())
+        result = await fa.async_unload_entry(hass, hass.entry)
         self.assertFalse(result)
         self.assertEqual(hass.bus.remove_calls, 0)
 

@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 
 from .const import DOMAIN
-from .diagnostics_coordinator import async_get_diagnostics_coordinator
+from .diagnostics_coordinator import async_get_diagnostics_coordinator, diagnostic_value
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -154,50 +154,11 @@ class AlexaSurfaceManagerDiagnosticSensor(CoordinatorEntity[DataUpdateCoordinato
 
     @property
     def available(self) -> bool:
-        if self.entity_description.key == "last_report":
-            return bool(self.coordinator.data and self.coordinator.data.get("last_report_service"))
-        return bool(self.coordinator.data and self.coordinator.data.get("available"))
+        return super().available and self.native_value is not None
 
     @property
-    def native_value(self) -> Any:
-        value = self.coordinator.data or {}
-        for key in self.entity_description.value_path:
-            if not isinstance(value, dict):
-                return None
-            value = value.get(key)
-        return value
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        data = self.coordinator.data or {}
-        attrs: dict[str, Any] = {
-            "repair_plan_path": data.get("repair_plan_path"),
-            "last_report_path": data.get("last_report_path"),
-            "last_report_service": data.get("last_report_service"),
-            "alexa_session_path": data.get("alexa_session_path"),
-            "alexa_session_status": data.get("alexa_session_status"),
-            "inventory_diff_path": data.get("inventory_diff_path"),
-            "voice_ready_path": data.get("voice_ready_path"),
-            "voice_ready_status": data.get("voice_ready_status"),
-            "post_discovery_path": data.get("post_discovery_path"),
-            "post_discovery_status": data.get("post_discovery_status"),
-            "attention_path": data.get("attention_path"),
-            "attention_status": data.get("attention_status"),
-        }
-        if self.entity_description.key == "findings_total":
-            attrs["sections"] = data.get("sections") or {}
-        if self.entity_description.key == "last_report":
-            attrs["last_report_counts"] = data.get("last_report_counts")
-            attrs["output_dir"] = data.get("output_dir")
-        if self.entity_description.key.startswith("alexa_session_"):
-            attrs["alexa_session_counts"] = data.get("alexa_session_counts")
-        if self.entity_description.key.startswith("voice_"):
-            attrs["voice_ready_counts"] = data.get("voice_ready_counts")
-        if self.entity_description.key.startswith("post_discovery_"):
-            attrs["post_discovery_counts"] = data.get("post_discovery_counts")
-        if self.entity_description.key.startswith("attention_"):
-            attrs["attention_counts"] = data.get("attention_counts")
-        return attrs
+    def native_value(self) -> int | str | None:
+        return diagnostic_value(self.coordinator.data, self.entity_description.value_path)
 
     @property
     def device_info(self) -> dict[str, Any]:

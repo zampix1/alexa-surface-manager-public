@@ -14,8 +14,8 @@ These tests pin the supported-installation contract documented in
 - there is no code dependency on HAASKA;
 - the report directory is created only on the first report write, contained
   under the HA config directory;
-- removing the integration deletes nothing: there is no removal hook, and
-  unload preserves user/policy files and reports.
+- removing the integration deletes nothing, including user/policy files
+  and reports. Explicit YAML can resume after removal.
 
 Everything runs against the same lightweight Home Assistant stubs installed by
 ``test_s4b1a_config_entry_unload``. No real Home Assistant or Alexa call is
@@ -33,12 +33,9 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock
 
-# Bootstrap order matters: C3 imports the package with the REAL voluptuous
-# (service_schemas needs vol.In etc.); B1a then only adds the
-# update_coordinator/callback stubs that the unload path imports lazily.
-from test_c3_confirm_gating import fa  # installs stubs + imports package
-import test_s4b1a_config_entry_unload  # noqa: F401 - coordinator stubs
+from test_s4b1a_config_entry_unload import diag, fa  # coordinator and HA stubs
 import test_s4b3b_import_flow as b3b  # augments config_entries stub, exposes cf
 
 client_mod = importlib.import_module("alexa_surface_manager.client")
@@ -68,11 +65,18 @@ class CountingServices:
     def __init__(self) -> None:
         self.registered: list[str] = []
         self.removed: list[str] = []
+        self.active: dict = {}
 
     def async_register(self, domain, service, handler, schema=None, **kw) -> None:
+        if domain != DOMAIN or service in self.active:
+            raise AssertionError(f"Unexpected or duplicate registration: {domain}.{service}")
+        self.active[service] = handler
         self.registered.append(service)
 
     def async_remove(self, domain, service) -> None:
+        if domain != DOMAIN:
+            raise AssertionError(f"Unexpected service domain: {domain}")
+        del self.active[service]
         self.removed.append(service)
 
 
@@ -85,7 +89,8 @@ class CountingHttp:
 
 
 class FakeConfigEntries:
-    def __init__(self, *, entries=(), unload_result: bool = True) -> None:
+    def __init__(self, hass, *, entries=(), unload_result: bool = True) -> None:
+        self.hass = hass
         self._entries = list(entries)
         self.unload_result = unload_result
         self.forwarded: list[tuple[object, list[str]]] = []
@@ -101,6 +106,17 @@ class FakeConfigEntries:
         self.unloaded.append((entry, list(platforms)))
         return self.unload_result
 
+    async def async_unload(self, entry) -> bool:
+        if not await fa.async_unload_entry(self.hass, entry):
+            return False
+        while entry.on_unload:
+            entry.on_unload.pop()()
+        return True
+
+    async def async_reload(self, entry_id) -> bool:
+        entry = next(item for item in self._entries if item.entry_id == entry_id)
+        return await self.async_unload(entry) and await fa.async_setup_entry(self.hass, entry)
+
 
 class FakeHass:
     def __init__(self, base: str, *, entries=(), unload_result: bool = True) -> None:
@@ -108,7 +124,7 @@ class FakeHass:
         self.bus = FakeBus()
         self.services = CountingServices()
         self.http = CountingHttp()
-        self.config_entries = FakeConfigEntries(entries=entries, unload_result=unload_result)
+        self.config_entries = FakeConfigEntries(self, entries=entries, unload_result=unload_result)
         self.data: dict = {}
         self.tasks: list[object] = []
 
@@ -122,8 +138,24 @@ class FakeHass:
 
 class FakeEntry:
     def __init__(self, data=None, options=None) -> None:
+        self.entry_id = "fixture"
+        self.disabled_by = None
         self.data = data or {}
         self.options = options or {}
+        self.listeners = []
+        self.on_unload = []
+
+    def add_update_listener(self, listener):
+        self.listeners.append(listener)
+        return lambda: self.listeners.remove(listener)
+
+    def async_on_unload(self, unsubscribe):
+        self.on_unload.append(unsubscribe)
+
+    async def update_options(self, hass, **options):
+        self.options = options
+        for listener in list(self.listeners):
+            await listener(hass, self)
 
 
 class _ForbiddenLogin:
@@ -159,15 +191,20 @@ class CleanEntrySetupTest(_TempConfigCase):
         client_mod.AlexaLogin = _ForbiddenLogin
         try:
             result = await fa.async_setup_entry(hass, entry)
-            unloaded = await fa.async_unload_entry(hass, entry)
+            self.assertIn(fa.DATA_CLIENT, hass.data[DOMAIN])
+            self.assertEqual(hass.data[DOMAIN][fa.CONF_OUTPUT_DIR], fa.DEFAULT_OUTPUT_DIR)
+            self.assertTrue(hass.data[DOMAIN][fa.DATA_PANEL_REGISTERED])
+            unloaded = await hass.config_entries.async_unload(entry)
+            await fa.async_remove_entry(hass, entry)
         finally:
             client_mod.AlexaLogin = original_login
 
         self.assertTrue(result)
         self.assertTrue(unloaded)
-        # State populated.
-        self.assertIn(fa.DATA_CLIENT, hass.data[DOMAIN])
-        self.assertEqual(hass.data[DOMAIN][fa.CONF_OUTPUT_DIR], fa.DEFAULT_OUTPUT_DIR)
+        self.assertNotIn(DOMAIN, hass.data)
+        self.assertFalse(hass.services.active)
+        self.assertCountEqual(hass.services.registered, hass.services.removed)
+        self.assertFalse(entry.listeners)
         # Panel views + services registered exactly once.
         self.assertEqual(len(hass.http.views), 4)
         self.assertEqual(len(hass.services.registered), EXPECTED_SERVICE_COUNT)
@@ -189,16 +226,82 @@ class CleanEntrySetupTest(_TempConfigCase):
 class ReloadIdempotencyTest(_TempConfigCase):
     """Reload/restart: registration must not duplicate services or views."""
 
-    async def test_unload_then_setup_registers_nothing_twice(self) -> None:
+    async def test_unload_then_setup_keeps_one_active_registration(self) -> None:
         hass = FakeHass(str(self.config_dir))
         entry = FakeEntry()
         await fa.async_setup_entry(hass, entry)
+        stale = hass.services.active[fa.SERVICE_START_DISCOVERY]
+        self.assertTrue(await hass.config_entries.async_unload(entry))
+        self.assertFalse(hass.services.active)
         self.assertTrue(await fa.async_unload_entry(hass, entry))
+        await fa.async_remove_entry(hass, entry)
+        entry = FakeEntry()
+        await fa.async_setup_entry(hass, entry)
         await fa.async_setup_entry(hass, entry)
 
+        with self.assertRaisesRegex(HAError, "configuration changed"):
+            await stale(types.SimpleNamespace(context=types.SimpleNamespace(user_id=None)))
         self.assertEqual(len(hass.http.views), 4)
-        self.assertEqual(len(hass.services.registered), EXPECTED_SERVICE_COUNT)
+        self.assertEqual(len(hass.services.active), EXPECTED_SERVICE_COUNT)
+        self.assertEqual(len(hass.services.removed), EXPECTED_SERVICE_COUNT)
+        self.assertEqual(len(entry.listeners), 1)
         self.assertEqual(len(hass.config_entries.forwarded), 2)
+
+    async def test_options_reload_switches_services_and_diagnostics_and_revokes_previews(self) -> None:
+        entry = FakeEntry()
+        hass = FakeHass(str(self.config_dir), entries=[entry])
+        await fa.async_setup_entry(hass, entry)
+        old = await diag.async_get_diagnostics_coordinator(hass)
+        client = fa._client(hass)
+        previews = hass.data[DOMAIN]["_panel_previews"] = {"pending": object()}
+        hass.data[DOMAIN]["last_inventory"] = {"obsolete": True}
+        call = types.SimpleNamespace(data={})
+
+        await entry.update_options(hass, output_dir="second", room_name_map={"Study": "Office"})
+        self.assertEqual(fa._output_dir(hass, call), "second")
+        self.assertEqual(fa._alexa_room_name_for_area(hass, "Study"), "Office")
+        self.assertIsNot(fa._client(hass), client)
+        self.assertFalse(previews)
+        self.assertNotIn("_panel_previews", hass.data[DOMAIN])
+        self.assertNotIn("last_inventory", hass.data[DOMAIN])
+        refreshed = await diag.async_get_diagnostics_coordinator(hass)
+        self.assertIsNot(refreshed, old)
+        self.assertEqual(Path(refreshed.data["output_dir"]), self.config_dir / "second")
+
+        await entry.update_options(hass)
+        self.assertEqual(fa._output_dir(hass, call), fa.DEFAULT_OUTPUT_DIR)
+        self.assertEqual(fa._alexa_room_name_for_area(hass, "Study"), "Study")
+        self.assertEqual(len(entry.listeners), 1)
+        self.assertEqual(len(hass.config_entries.forwarded), 3)
+        self.assertEqual(len(hass.services.active), EXPECTED_SERVICE_COUNT)
+        self.assertEqual(len(hass.http.views), 4)
+        await hass.config_entries.async_unload(entry)
+        self.assertFalse(entry.listeners)
+
+    async def test_failed_unload_keeps_entry_usable_and_listener_until_success(self) -> None:
+        entry = FakeEntry()
+        hass = FakeHass(str(self.config_dir), entries=[entry], unload_result=False)
+        await fa.async_setup_entry(hass, entry)
+        original = fa._client(hass)
+        self.assertFalse(await hass.config_entries.async_unload(entry))
+        self.assertIs(fa._client(hass), original)
+        self.assertEqual(len(entry.listeners), 1)
+        self.assertTrue(hass.data[DOMAIN][fa.DATA_PANEL_REGISTERED])
+        self.assertEqual(len(hass.services.active), EXPECTED_SERVICE_COUNT)
+        hass.config_entries.unload_result = True
+        self.assertTrue(await hass.config_entries.async_unload(entry))
+        self.assertFalse(entry.listeners)
+        self.assertNotIn(DOMAIN, hass.data)
+
+    async def test_platform_setup_exception_leaves_no_live_services_or_listener(self) -> None:
+        hass = FakeHass(str(self.config_dir))
+        entry = FakeEntry()
+        hass.config_entries.async_forward_entry_setups = AsyncMock(side_effect=RuntimeError("setup failed"))
+        with self.assertRaisesRegex(RuntimeError, "setup failed"):
+            await fa.async_setup_entry(hass, entry)
+        self.assertFalse(entry.listeners)
+        self.assertFalse(hass.services.active)
+        self.assertNotIn(DOMAIN, hass.data)
 
     async def test_panel_registration_guard_is_idempotent(self) -> None:
         hass = FakeHass(str(self.config_dir))
@@ -210,6 +313,91 @@ class ReloadIdempotencyTest(_TempConfigCase):
 
 class YamlSetupTest(_TempConfigCase):
     """Legacy YAML setup still supported when no config entry exists."""
+
+    async def test_empty_component_setup_never_enables_yaml_fallback(self) -> None:
+        entry = FakeEntry()
+        hass = FakeHass(str(self.config_dir))
+        await fa.async_setup(hass, {})
+        self.assertNotIn(DOMAIN, hass.data)
+        self.assertFalse(hass.services.active)
+        await fa.async_setup_entry(hass, entry)
+        entry.disabled_by = "user"
+        await hass.config_entries.async_unload(entry)
+        await fa.async_remove_entry(hass, entry)
+        self.assertNotIn(DOMAIN, hass.data)
+        self.assertFalse(hass.services.active)
+        self.assertFalse(hass.tasks)
+
+    async def test_deferred_yaml_resumes_on_removal_but_not_on_reload(self) -> None:
+        entry = FakeEntry(options={"output_dir": "entry"})
+        hass = FakeHass(str(self.config_dir), entries=[entry])
+        await fa.async_setup(hass, {DOMAIN: {"output_dir": "legacy"}})
+        self.assertFalse(hass.tasks)
+        await fa.async_setup_entry(hass, entry)
+        await hass.config_entries.async_reload(entry.entry_id)
+        self.assertFalse(hass.tasks)
+        self.assertEqual(hass.data[DOMAIN][fa.CONF_OUTPUT_DIR], "entry")
+        await hass.config_entries.async_unload(entry)
+        await fa.async_remove_entry(hass, entry)
+        await fa.async_remove_entry(hass, entry)
+        self.assertEqual(hass.data[DOMAIN][fa.CONF_OUTPUT_DIR], "legacy")
+        self.assertEqual(len(hass.tasks), 2)
+        self.assertEqual(len(hass.services.active), EXPECTED_SERVICE_COUNT)
+        self.assertEqual(len(hass.http.views), 4)
+
+    async def test_disabling_last_entry_activates_only_explicit_yaml(self) -> None:
+        entry = FakeEntry(options={"output_dir": "entry"})
+        hass = FakeHass(str(self.config_dir), entries=[entry])
+        await fa.async_setup(hass, {DOMAIN: {}})
+        await fa.async_setup_entry(hass, entry)
+        entry.disabled_by = "user"
+        await hass.config_entries.async_unload(entry)
+        self.assertEqual(hass.data[DOMAIN][fa.CONF_OUTPUT_DIR], fa.DEFAULT_OUTPUT_DIR)
+        self.assertFalse(entry.listeners)
+        self.assertEqual(len(hass.tasks), 2)
+        self.assertEqual(len(hass.services.active), EXPECTED_SERVICE_COUNT)
+
+    async def test_service_waiting_for_admin_check_cannot_cross_a_source_change(self) -> None:
+        hass = FakeHass(str(self.config_dir))
+        await fa.async_setup(hass, {DOMAIN: {}})
+        entry = FakeEntry(options={"output_dir": "new"})
+
+        async def change_source(user_id):
+            await fa.async_setup_entry(hass, entry)
+            return types.SimpleNamespace(is_admin=True, is_active=True)
+
+        hass.auth = types.SimpleNamespace(async_get_user=change_source)
+        call = types.SimpleNamespace(context=types.SimpleNamespace(user_id="fixture"), data={})
+        with self.assertRaisesRegex(HAError, "configuration changed"):
+            await hass.services.active[fa.SERVICE_START_DISCOVERY](call)
+        self.assertEqual(list(self.config_dir.iterdir()), [])
+        self.assertEqual(len(hass.services.registered), EXPECTED_SERVICE_COUNT)
+
+    async def test_yaml_owns_platforms_if_first_and_recovers_its_options(self) -> None:
+        entry = FakeEntry(data={"account": "selected"}, options={"output_dir": "entry"})
+        entry.disabled_by = "user"
+        hass = FakeHass(str(self.config_dir), entries=[entry])
+        yaml = {"output_dir": "legacy", "account": "legacy", "room_name_map": {"Study": "Office"}}
+        await fa.async_setup(hass, {DOMAIN: yaml})
+        coordinator = await diag.async_get_diagnostics_coordinator(hass)
+        entry.disabled_by = None
+        await fa.async_setup_entry(hass, entry)
+        self.assertEqual(fa._client(hass).account, "selected")
+        self.assertEqual(Path(coordinator.data["output_dir"]), self.config_dir / "entry")
+        self.assertEqual(fa._alexa_room_name_for_area(hass, "Study"), "Study")
+        previews = hass.data[DOMAIN]["_panel_previews"] = {"pending": object()}
+        hass.data[DOMAIN]["last_inventory"] = {"obsolete": True}
+        await hass.config_entries.async_unload(entry)
+        await fa.async_remove_entry(hass, entry)
+        self.assertFalse(previews)
+        self.assertNotIn("last_inventory", hass.data[DOMAIN])
+        self.assertEqual(fa._client(hass).account, "legacy")
+        self.assertEqual(Path(coordinator.data["output_dir"]), self.config_dir / "legacy")
+        self.assertEqual(fa._alexa_room_name_for_area(hass, "Study"), "Office")
+        self.assertFalse(hass.config_entries.forwarded)
+        self.assertFalse(hass.config_entries.unloaded)
+        self.assertEqual(len(hass.tasks), 2)
+        self.assertEqual(len(hass.services.registered), EXPECTED_SERVICE_COUNT)
 
     async def test_yaml_setup_populates_state_and_loads_platforms(self) -> None:
         discovery = sys.modules["homeassistant.helpers.discovery"]
@@ -319,12 +507,7 @@ class ReportDirectoryCreationTest(_TempConfigCase):
 class UninstallPreservationTest(_TempConfigCase):
     """Removing the integration must never delete user data or Alexa state."""
 
-    def test_no_config_entry_removal_hook_exists(self) -> None:
-        # No async_remove_entry: HA runs no integration code at entry removal,
-        # so nothing on disk (or on the Alexa side) can be touched.
-        self.assertFalse(hasattr(fa, "async_remove_entry"))
-
-    async def test_unload_preserves_user_and_policy_files(self) -> None:
+    async def test_unload_and_removal_preserve_user_and_policy_files(self) -> None:
         protected = {
             self.config_dir / "alexa.yaml": "smart_home:\n  filter: {}\n",
             self.config_dir / "alexa_surface_manager" / "ignore.yaml": "ignore: {}\n",
@@ -338,7 +521,8 @@ class UninstallPreservationTest(_TempConfigCase):
         hass = FakeHass(str(self.config_dir))
         entry = FakeEntry()
         await fa.async_setup_entry(hass, entry)
-        self.assertTrue(await fa.async_unload_entry(hass, entry))
+        self.assertTrue(await hass.config_entries.async_unload(entry))
+        await fa.async_remove_entry(hass, entry)
 
         for path, content in protected.items():
             self.assertTrue(path.exists(), f"{path.name} was deleted")

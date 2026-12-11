@@ -25,16 +25,16 @@ Con **superficie Alexa** intendiamo tutto ciò che, dal punto di vista di Amazon
 - **Compatibilità** con il bridge nativo e i dispositivi multi-funzione.
 - **Esposizione**: cosa Alexa vede o ignora, tramite file di policy.
 - **Correzioni** (rinomina, appartenenza gruppi, scrittura file di policy) sempre con anteprima prima.
+- **Luci composte.** Il pannello prepara i modelli. Una volta installato, un modello Matter può comandare il relè e la lampadina tramite il controller interno di ASM (§4).
 
 ### Che cosa NON sostituisce
 - Non sostituisce **Alexa Media Player (AMP)**: ASM **legge e riutilizza il materiale di autenticazione di AMP** senza modificarne i file di sessione. Il client Alexa autenticato che ne risulta è usato **sia per le letture sia per le mutazioni esplicitamente autorizzate**; ASM **non ha un login Amazon indipendente**. (In altre parole: l'accesso ad Amazon non è nel complesso di sola lettura — le operazioni di applicazione usano lo stesso client autenticato.)
 - Non sostituisce l'**app Alexa** né l'onboarding di un account Amazon.
 - Non sostituisce lo skill **HAASKA/AASKA** né la configurazione AWS.
-- Non è un sistema di **controllo dei dispositivi in tempo reale**: non accende le luci al posto delle tue automazioni. Verifica e corregge la *superficie*, non comanda i dispositivi al posto tuo.
 
 ### Relazioni
 - **Home Assistant** — ASM è un'integrazione con pannello laterale riservato agli amministratori; legge aree ed entità di HA.
-- **Alexa Media Player (AMP)** — dipendenza **obbligatoria**; serve una sessione Alexa valida in AMP.
+- **Alexa Media Player (AMP)** è obbligatorio. L'accesso ad Alexa richiede una sessione valida in AMP.
 - **`alexa.yaml`** — file di esposizione HAASKA/AASKA (opzionale): ASM lo verifica contro la realtà Alexa e può modificarlo su piano approvato.
 - **HAASKA / smart-home skill** — ASM ne *verifica* compatibilità e prontezza, ma non configura lo skill.
 
@@ -44,25 +44,23 @@ Con **superficie Alexa** intendiamo tutto ciò che, dal punto di vista di Amazon
 
 ## 2. Prima di iniziare
 
-Prima del primo utilizzo assicurati di avere:
+### Requisiti
 
-- **Un account amministratore di Home Assistant.** Il pannello di ASM è riservato agli amministratori.
-- **Alexa Media Player installato, configurato e funzionante.** È una dipendenza obbligatoria: senza AMP, ASM non ha accesso ad Alexa.
-- **Una sessione Alexa valida in AMP.** Se AMP è scaduto o in errore, ASM non può leggere nulla.
-- **Un backup completo e verificato di Home Assistant.** Attenzione a non confondere due cose diverse: le **scritture di report e di artefatti di staging** sono normali **file locali di lavoro** e non richiedono precauzioni particolari; un backup completo è invece **obbligatorio prima delle mutazioni, delle sovrascritture di file protetti e delle eliminazioni**. Un backup completo e verificato di HA protegge i dati di configurazione, componente e report **inclusi in quel backup**; **non** annulla però le operazioni lato Amazon — discovery, eliminazione di endpoint/gruppi o altre mutazioni Alexa remote restano invariate. Prima di operazioni ad alto rischio, **conserva esplicitamente anche i file di policy** (`alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml`) **e i report di esecuzione**.
+- Usa un **account amministratore attivo** di Home Assistant per accedere ai dati del pannello ed eseguire i servizi.
+- Installa **Alexa Media Player (AMP)**. Puoi configurare ASM anche senza una sessione valida. Per leggere l'inventario accedi prima ad Alexa tramite AMP.
+- Prima di modifiche o eliminazioni prepara un **backup completo e verificato** di HA. Conserva anche i file di configurazione e i report di esecuzione. Ripristinare il backup non annulla le operazioni su Amazon.
 
-### Installazione: due modalità
-- **Config entry (consigliata).** Impostazioni → Dispositivi e servizi → Aggiungi integrazione → "Alexa Surface Manager". Il solo setup **non** effettua chiamate Alexa, **non** modifica nulla e **non** crea file.
-- **YAML legacy (supportata).** La configurazione tramite YAML resta una modalità valida e supportata, non deprecata. È la modalità attualmente in uso nell'unica installazione di produzione verificata.
+### Installazione e opzioni
 
-Nessuna delle due è l'unica possibile: usa la config entry come scelta predefinita; la modalità YAML resta a disposizione.
+1. Copia la cartella `custom_components/alexa_surface_manager` in `<config>/custom_components/` e riavvia Home Assistant.
+2. Apri **Impostazioni → Dispositivi e servizi → Aggiungi integrazione** e scegli **Alexa Surface Manager**. Con un solo account AMP lascia vuoto `account`. La configurazione iniziale non contatta Alexa e non crea report.
+3. Quando salvi le opzioni, Home Assistant ricarica automaticamente ASM. Prima di applicare modifiche genera una nuova anteprima.
 
-### Privacy dei report (importante fin da subito)
-ASM genera **report locali** sotto `<config>/<output_dir>/`. Questi documenti contengono dati reali **non mascherati** (nomi di dispositivi, stanze, identificatori): sono strumenti di lavoro per te, **non da condividere**.
+**Rimozione.** Se rimuovi o disabiliti l'ultima configurazione attiva, la voce nella barra laterale e i servizi scompaiono. Anche per un amministratore, la pagina HTML e le API di ASM restituiscono HTTP 404 finché non aggiungi o riattivi l'integrazione. I file locali restano sul disco.
 
-> **Nessun servizio è completamente privo di effetti locali: anche le operazioni non mutanti producono report o artefatti di lavoro.** Attenzione alla distinzione: **spostarsi tra le viste o aprire una schermata non crea di per sé un report**; è **l'esecuzione di un'azione** di consultazione/audit/anteprima che può creare un report locale o un artefatto di staging. È un comportamento normale e sicuro, ma va tenuto presente.
+**Configurazione YAML.** Se hai dichiarato esplicitamente `alexa_surface_manager:` in `configuration.yaml`, ASM torna a usare quelle impostazioni quando rimuovi o disabiliti la configurazione creata dall'interfaccia. In questo caso il pannello e i servizi restano disponibili.
 
-> ℹ️ **Nota di stato.** La validazione di un'installazione "pulita" su una seconda macchina **non è ancora stata completata** (blocco R1-C): ASM è in esercizio su **una sola** installazione. Non dare per scontata la portabilità.
+> **Privacy dei report.** Aprire una vista non genera report. Anche un controllo in sola lettura può salvare in `<config>/<output_dir>/` nomi di dispositivi, stanze e identificatori in chiaro. Conserva questi file in locale.
 
 ---
 
@@ -176,9 +174,9 @@ Chiarimenti importanti:
 | **RO** (sola lettura, nessun file) | **0** | — | nessuno | nessuno | n/a |
 | **LW** (scrive un report) | **25** | Alexa in lettura o nessuno | report | nessuno | n/a |
 | **PX** (anteprima/staging) | **18** | Alexa in lettura o nessuno | artefatto di staging | prova a vuoto | n/a |
-| **MUT** (mutazione) | **16** | Alexa / Home Assistant / file protetti / cancellazione | report o scrittura protetta o cancellazione | da `execute` a `execute+confirm` (+ hash su 2) | limitato |
+| **MUT** (mutazione) | **17** | Alexa / Home Assistant / file protetti / cancellazione | report, scrittura protetta, cancellazione o evento | da `execute` a `execute+confirm` (+ hash su 2) | limitato |
 
-> **Nessun servizio è completamente privo di effetti locali.** La classe "RO pura" oggi è **vuota**: anche le operazioni di consultazione producono almeno un report.
+> I 17 servizi MUT includono il controller interno `control_master_light`. Questo servizio pubblica un evento di esito e non scrive file. Per comandare la luce richiede `execute` e `confirm`.
 
 Non serve memorizzare quale servizio è in quale classe: il pannello mostra il badge, e questo manuale ti guida caso per caso. Tieni a mente solo la gerarchia: **consultare (LW) < preparare (PX) < applicare (MUT)**.
 
@@ -224,7 +222,7 @@ ASM è costruito attorno al principio **"anteprima prima, applica solo con confe
 
 Routine pratiche e finite. Tutte iniziano da operazioni di consultazione.
 
-- **Controllo quotidiano rapido:** Stato → sessione Alexa → report attenzione. Se tutto è sereno, hai finito.
+- **Controllo quotidiano rapido.** In **Strumenti avanzati** cerca **Verifica la sessione Alexa**, poi **Prossime azioni consigliate**.
 - **Verifica settimanale:** aggiorna inventario → audit Alexa↔HA → prontezza vocale. Leggi i rilievi; pianifica correzioni solo se necessario.
 - **Dopo aver aggiunto/rimosso un dispositivo Alexa:** aggiorna inventario → drift post-discovery → verifica che compaia/scompaia come atteso.
 - **Dopo aver cambiato stanze/gruppi Alexa:** aggiorna inventario → elenco stanze → audit Alexa↔HA.
@@ -237,6 +235,8 @@ Routine pratiche e finite. Tutte iniziano da operazioni di consultazione.
 ---
 
 ## 9. Interpretare gli stati
+
+Le **19 entità diagnostiche** di ASM comprendono 18 sensori e un sensore binario di attenzione. Ogni sensore diventa disponibile quando il suo report contiene un valore valido. Per esempio, puoi già leggere lo stato della sessione mentre manca il confronto fra due inventari. **Non disponibile** indica un dato mancante o non valido. Uno zero è un conteggio valido. Il sensore binario riassume i segnali disponibili.
 
 Un **report generato** documenta l'analisi. Un'**anteprima** simula
 l'effetto. Una **modifica con riscontro** richiede il report specifico
@@ -626,14 +626,12 @@ Per i tre writer di file protetti, il recupero consiste nel **rinominare/copiare
 
 ## 18. Troubleshooting
 
-Albero decisionale pratico (usa messaggi generici; non citare stringhe d'errore non verificate).
-
-1. **Il pannello non compare** → verifica di essere amministratore e che l'integrazione sia caricata; riavvia HA se necessario.
+1. **Pannello assente o HTTP 404** → controlla il tuo ruolo e verifica che ASM sia attivo (§2).
 2. **Integrazione non caricata** → controlla i log di HA per l'avvio dell'integrazione; verifica che AMP sia presente.
 3. **AMP in errore di setup** → risolvi prima AMP: ASM dipende da esso.
 4. **Serve OTP / nuova autenticazione** → completa la ri-autenticazione in AMP, poi ricontrolla la sessione in ASM.
-5. **Servizio non disponibile** → verifica che l'integrazione sia attiva e che tu stia usando il dominio corrente `alexa_surface_manager`.
-6. **Report mancante** → non hai ancora eseguito l'operazione che lo genera: eseguila.
+5. **Servizio assente** → verifica che ASM sia attivo e che il dominio sia `alexa_surface_manager`.
+6. **Sensore non disponibile** → cerca il report in **Storico**. Se manca, esegui il controllo che lo genera (§9).
 7. **Report vecchio** → rigenera prima di interpretarlo.
 8. **Inventario parziale** → probabile sessione instabile o throttling: attendi e riprova; non applicare correzioni su dati parziali.
 9. **Throttling di Amazon** → riduci la frequenza delle richieste, riprova più tardi.
@@ -641,19 +639,20 @@ Albero decisionale pratico (usa messaggi generici; non citare stringhe d'errore 
 11. **Hash non corrispondente** → il report è cambiato: rigenera, rivedi, riapplica con il nuovo hash.
 12. **Percorso protetto rifiutato** → stai puntando fuori dalla cartella consentita sotto `<config>`: correggi il percorso.
 13. **Mutazione riuscita solo in parte** → apri il report di esecuzione, individua le azioni fallite, valuta rollback (dove reversibile) o recupero manuale.
-14. **Vecchi ID entità dopo una migrazione di dominio** → normale; le vecchie entità diagnostiche possono restare orfane senza indicare un guasto.
-15. **Integrazioni non correlate in errore dopo un riavvio** → verifica che il problema sia effettivamente legato ad ASM prima di attribuirglielo; spesso è indipendente.
+14. **Vecchi ID dopo una migrazione di dominio** → possono restare entità diagnostiche orfane.
+15. **Altre integrazioni in errore dopo un riavvio** → controlla nei log di HA se l'errore è legato ad ASM.
 
 ---
 
 ## 19. Privacy e sicurezza
 
-I report e i dati di ASM contengono informazioni sensibili:
+**Chi può vedere cosa.** Quando ASM è attivo, la pagina HTML del pannello può caricarsi senza autenticazione. Solo gli amministratori possono accedere ai dati e alle azioni del pannello. Anche gli utenti ordinari di HA possono leggere gli stati delle 19 entità diagnostiche. ASM non aggiunge agli stati attributi con i percorsi dei report.
+
+Prima di condividere un estratto di report o log, oscura i dati sensibili.
 - **nomi dei dispositivi**, **stanze**, **metadati a livello di account**;
 - **identificatori di endpoint** e **ID entità**;
 - **percorsi dei report**;
-- eventuali **payload Alexa grezzi**;
-- **cookie / token / dati di sessione** (gestiti da AMP, mai stampati da ASM).
+- eventuali **payload Alexa grezzi**.
 
 Regole:
 - **Non pubblicare report grezzi.**
@@ -661,7 +660,7 @@ Regole:
 - **L'API REST di Home Assistant non ha bisogno di esposizione pubblica**: l'amministrazione va fatta tramite un endpoint interno e affidabile.
 - **Non incollare mai token, cookie o dati di sessione** in prompt, documenti o issue.
 
-ASM non scrive mai in `.storage` di HA e non memorizza credenziali Amazon: **legge e riutilizza il materiale di autenticazione di AMP senza modificarne i file di sessione.** Quanto ai log: **ASM sanifica i campi noti di credenziali/sessione e verifica con test i percorsi di fuga di segreti**; tuttavia **i report grezzi possono comunque contenere metadati sensibili** di dispositivi e account. **Ispeziona e redigi sempre report e log prima di condividerli.**
+ASM riutilizza la sessione di AMP senza modificarne i file. Nei log oscura i campi noti che contengono credenziali o dati di sessione. **Controlla sempre gli estratti prima di condividerli.**
 
 ---
 
@@ -671,7 +670,7 @@ ASM non scrive mai in `.storage` di HA e non memorizza credenziali Amazon: **leg
 - **Dipendenza obbligatoria da Alexa Media Player.**
 - **Possibile "drift" lato Amazon:** ciò che oggi funziona può cambiare.
 - **Nessuna garanzia di compatibilità permanente.**
-- **Validazione clean-install su seconda istanza rimandata (R1-C):** ASM gira su una sola installazione verificata.
+- **Prova su una seconda istanza.** L'installazione da zero è stata provata con Home Assistant OS 18.4, Core 2026.12.2 e AMP 5.24.1, con e senza autenticazione in AMP. La prova ha incluso i controlli dei ruoli e, con sessione valida, la lettura dell'inventario. Hanno funzionato anche i sensori senza piano di riparazione e il ricaricamento automatico delle opzioni. Disabilitando o rimuovendo ASM, pannello e servizi sono scomparsi. Aggiungendo di nuovo ASM sono tornati disponibili senza riavviare HA. Restano da provare le modifiche sul cloud e i comandi fisici.
 - **Setup multi-account e regioni Amazon non verificati.**
 - **Fuori ambito:** onboarding di un account Amazon, configurazione HAASKA/skill/AWS.
 - **Nessun rollback universale:** eliminazioni, pulizia report e discovery sono irreversibili.
@@ -701,10 +700,10 @@ ASM non scrive mai in `.storage` di HA e non memorizza credenziali Amazon: **leg
 
 ## 22. Scheda rapida
 
-**Prime tre azioni diagnostiche (sempre sicure):**
-1. Stato → controlla sessione Alexa.
-2. Inventario → aggiorna inventario.
-3. Stato → report attenzione.
+**Primi controlli in Strumenti avanzati**
+1. Verifica la sessione Alexa.
+2. Aggiorna l'elenco dispositivi.
+3. Prossime azioni consigliate.
 
 **Flusso sicuro:** inventario → audit → anteprima → revisione → applica (con conferma) → verifica → (rollback se supportato).
 

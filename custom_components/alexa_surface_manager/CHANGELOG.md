@@ -2,6 +2,15 @@
 
 ## 0.1.0-beta.1 - unreleased
 
+### Diagnostic privacy and lifecycle
+
+- Remove report paths and detailed attributes from all diagnostic entities.
+  Evaluate each state against its source report, including before the first
+  repair plan.
+- Apply options via a config entry reload and expire old previews. Detach
+  services and the sidebar and disable the retained HTTP routes when no
+  active configuration remains. Preserve explicit YAML and local reports.
+
 ### Verified Matter master control
 
 - Add one guarded runtime service, `control_master_light`, bringing the catalog

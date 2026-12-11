@@ -12,6 +12,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from . import const
 from .const import (
     CONF_OUTPUT_DIR,
     DATA_DIAGNOSTICS_COORDINATOR,
@@ -21,9 +22,34 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-_TIMESTAMP_RE = re.compile(r"_(\d{8}_\d{6})$")
+_TIMESTAMP_RE = re.compile(r"_\d{8}_\d{6}(?:_\d+)?$")
 LISTENER_REMOVE_ATTR = "_alexa_surface_manager_event_report_remove"
 SHUTDOWN_DONE_ATTR = "_alexa_surface_manager_listener_shutdown_done"
+
+# Entity states are visible outside the admin panel. Never publish arbitrary
+# filenames, report fields or nested payloads from the shared summary.
+_REPORT_SERVICES = frozenset(
+    value for name, value in vars(const).items() if name.startswith("SERVICE_")
+) | {"inventory"}
+_TEXT_STATES = {
+    "last_report_service": _REPORT_SERVICES,
+    "alexa_session_status": {"ok", "error"},
+    "voice_ready_status": {"ok", "warning", "critical"},
+    "post_discovery_status": {"ok", "warning", "critical", "not_applicable"},
+    "attention_status": {"ok", "warning", "critical"},
+}
+
+
+def diagnostic_value(data: dict[str, Any] | None, path: tuple[str, ...]) -> int | str | None:
+    """Return one public status or nonnegative count, preserving explicit zero."""
+    value: Any = data
+    for key in path:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)
+    if path[0] in _TEXT_STATES:
+        return value if isinstance(value, str) and value in _TEXT_STATES[path[0]] else None
+    return value if type(value) is int and value >= 0 else None
 
 
 async def async_get_diagnostics_coordinator(hass: HomeAssistant) -> DataUpdateCoordinator[dict[str, Any]]:
@@ -112,7 +138,8 @@ async def _async_load_diagnostic_summary(hass: HomeAssistant) -> dict[str, Any]:
             sections = counts.get("sections") if isinstance(counts.get("sections"), dict) else {}
             summary.update(
                 {
-                    "available": True,
+                    # Legacy repair-plan flag for the admin summary only.
+                    "available": bool(payload),
                     "findings_total": counts.get("findings_total"),
                     "sections": sections,
                     "repair_plan_path": str(repair_plan),
@@ -126,7 +153,7 @@ async def _async_load_diagnostic_summary(hass: HomeAssistant) -> dict[str, Any]:
             counts = payload.get("counts") if isinstance(payload.get("counts"), dict) else None
             summary.update(
                 {
-                    "last_report_service": _service_from_report_path(latest),
+                    "last_report_service": _service_from_report_path(latest) if payload else None,
                     "last_report_path": str(latest),
                     "last_report_counts": counts,
                 }

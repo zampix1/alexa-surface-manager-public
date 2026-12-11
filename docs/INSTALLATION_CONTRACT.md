@@ -7,10 +7,10 @@ See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
 
 | Requirement | Why | Failure behavior if missing |
 |---|---|---|
-| Home Assistant with config-entry + custom-panel support. No minimum version has been formally verified yet (tracked blocker P0-1); the integration is developed and run against a current 2026 release. | Uses `async_forward_entry_setups`, config entries, HTTP views, sidebar panels. | Old HA cores fail at setup with an HA import/attribute error. Not supported. |
+| Home Assistant with config-entry and custom-panel support. Manual installation verified on HAOS 18.4 and Core 2026.12.2. The minimum supported version remains unknown. | Uses `async_forward_entry_setups`, config entries, HTTP views, sidebar panels. | Old HA cores fail at setup with an HA import/attribute error. Not supported. |
 | **Alexa Media Player (AMP)** custom integration installed | `manifest.json` declares `alexa_media` as a dependency; the `alexapy` library arrives via AMP's requirements. | HA refuses to set up Alexa Surface Manager (dependency resolution error, config flow unavailable). No crash loop. |
 | **AMP configured and logged in** (valid Alexa session) | Alexa Surface Manager has **no standalone Amazon login**. It reuses AMP's stored session cookies read-only. | Setup still succeeds (by design — see §4B). Every Alexa-touching service fails with an explicit, sanitized error telling you to re-authenticate AMP. |
-| **Administrator HA account** | Adding the config entry (HA core), the sidebar panel (`require_admin`), and all panel API endpoints (enforced per-request) require admin. User service calls require an active administrator. HA internal calls with a context and no user ID remain possible. Review a dry run before applying changes. | Non-admin panel/API requests are rejected with 401 (`test_panel_admin_gate`). |
+| **Administrator HA account** | Adding the config entry (HA core), sidebar visibility, data and action endpoints require an administrator. The iframe loads static HTML without authentication. User service calls require an active administrator. HA internal calls with a context and no user ID remain possible. Review a dry run before applying changes. | Non-admin panel/API requests are rejected with 401 (`test_panel_admin_gate`). |
 
 ## 2. Supported installation path
 
@@ -29,10 +29,11 @@ See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
 
 Only one config entry is allowed (single-instance guard, `test_s4b3b_import_flow`).
 
-Legacy YAML setup (`alexa_surface_manager:` in `configuration.yaml`) still works and is
-covered by tests, but the config entry is the supported path. When both exist,
-YAML is ignored safely: platforms are not loaded twice and entry options win
-(`async_setup` duplicate guard, `test_s4b3b_import_flow`).
+An enabled config entry takes precedence over an explicit legacy
+`alexa_surface_manager:` declaration in `configuration.yaml`. A single set of
+platforms stays active. YAML can resume after the last enabled entry is
+removed or disabled. Loading the component without a YAML declaration does
+not create a fallback configuration.
 
 ## 3. Optional
 
@@ -99,7 +100,7 @@ and never retried or misread as an auth failure (`test_s4a5`).
 - Unattended mutations. Preview and review changes first. Check each service
   schema for its execution flags. Some actions accept only `execute`, while
   others require both `execute` and `confirm`.
-- Clean installation on a second HA instance is pending (P0-1).
+- HACS distribution and a minimum HA version have not been validated.
 
 The semantic model looks for the shared Matter/Shelly package by default.
 Supply the complete `package_paths` list to scan other wrappers as well.
@@ -109,14 +110,21 @@ Supply the complete `package_paths` list to scan other wrappers as well.
 | Event | Behavior |
 |---|---|
 | Setup (entry or YAML) | Registers panel + 60 services once (idempotent flags); no network, no file writes (`test_r1b_install_lifecycle`). |
-| Reload / restart | Coordinator is rebuilt fresh; panel/services are not registered twice; entity unique IDs are stable (`test_s4b1b`, `test_r1b_install_lifecycle`). |
-| Unload | Entity platforms unload; the diagnostics coordinator's event listener is removed exactly once. On platform-unload failure unload reports failure and keeps state consistent (`test_s4b1a`). |
-| After unload | Services and the panel **remain registered** (HA-global singletons; HTTP views cannot be unregistered by HA design). They keep operating against the last client. This is a documented design property, not a bug. |
-| Entry removal / uninstall | **Nothing on disk is deleted.** There is deliberately no removal hook: reports, `alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml` all survive (`test_r1b_install_lifecycle`). No remote Alexa state is changed by uninstalling. |
+| Save changed options | HA reloads the entry automatically. Reports use the new directory, the area map is refreshed and prior previews expire. No manual restart is needed. |
+| Reload / restart | Keep entity unique IDs stable. Reuse HTTP routes for the lifetime of the HA HTTP server. Do not duplicate service handlers or listeners. |
+| Diagnostics | Publish valid status values and nonnegative counts per source. A valid zero remains visible. Missing inputs remain unavailable. Local paths and detailed report fields are restricted to the admin data API. Previously recorded states remain in HA history. |
+| Failed platform unload | Keep the current runtime and registrations intact. |
+| Last configuration removed or disabled | Detach the coordinator, 60 services and sidebar. The retained handlers refuse requests, including the static HTML. An authenticated administrator gets HTTP 404. Re-adding ASM activates the routes without a restart. |
+| Explicit legacy YAML still present | Use the YAML configuration when the last enabled entry is removed or disabled. The removal hook only resumes deferred YAML. |
+| Files and cloud state | Reports, policies and `alexa.yaml` survive removal. Removal makes no Alexa changes. |
+
+The lifecycle suite exercises fallback and unload failures with synthetic
+settings. The second-instance test covered entry-only disable, re-enable,
+removal, re-addition and reload. See [validation notes](AI_HANDOFF.md).
 
 ### Manual cleanup after uninstall
 
-1. Remove the integration entry in Settings → Devices & Services.
+1. Remove any legacy `alexa_surface_manager:` declaration from `configuration.yaml` and remove the integration entry in Settings → Devices & Services.
 2. Delete `<config>/custom_components/alexa_surface_manager/`.
 3. Optionally delete `<config>/alexa_surface_manager/` (reports + policy files). Review
    first: reports contain unmasked device/room names and stay local.

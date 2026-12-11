@@ -5,10 +5,11 @@ Alexa's device and room inventory with Home Assistant. Use it to investigate
 duplicate device names, missing room assignments and differences between
 what Home Assistant exposes and what Alexa has actually added.
 
-**Unreleased beta candidate.** A clean installation on a second Home Assistant
-instance is still pending (P0-1). This snapshot has no public release or
-validated HACS installation. Test on an isolated instance with one authenticated
-Alexa Media Player account. Start with the inventory and reports.
+**Unreleased beta candidate.** Manual installation was verified on a clean
+second instance of Home Assistant OS 18.4 with Core 2026.12.2 and Alexa Media
+Player 5.24.1. HACS installation and cloud changes remain unverified. Use one
+account. On a test instance missing your real Home Assistant entities, review
+the inventory only. Reconciliation proposals could affect the shared account.
 
 **Start with read-only analysis.** The panel keeps selection references only.
 Changes require a fresh proposal and a matching preview. Tests cover blocked
@@ -21,10 +22,12 @@ previews and previously saved queues. See the [panel review](docs/VERIFICA_PANNE
   login. It reads AMP session material without updating AMP's session files.
   Private Amazon interfaces may change without warning. Review the terms
   applicable to your account before testing.
-- **Access control.** The panel and its HTTP endpoints check administrator
-  access. User-initiated service calls also require an active administrator.
-  Trusted internal HA contexts can still run automations. These paths were
-  tested with synthetic users. Verify permissions on an isolated HA install.
+- **Access control.** Data, actions and user-initiated services require an
+  active administrator. The iframe can load its static HTML anonymously.
+  Trusted internal HA contexts can still run automations. Users with access
+  to diagnostic entities can see their counts and status. Detailed report
+  attributes and file paths are excluded from those states. See the
+  [installation contract](docs/INSTALLATION_CONTRACT.md#6-lifecycle-contract).
   Public exposure of Home Assistant or the panel is unsupported.
 - **Backups.** Back up Home Assistant before installation and before changing
   configuration. Preserve policy files and reports separately. Restoring a
@@ -123,8 +126,17 @@ Use **Configure** to change the optional `output_dir` for reports (default
 `alexa_surface_manager` under `<config>`) or `room_name_map` (a JSON
 object mapping Home Assistant area names to Alexa room names).
 
-Unloading an entry leaves the panel and services registered. To uninstall,
-remove the integration in **Settings → Devices & services**, remove
+Saving changes automatically reloads the entry. Review proposals again
+after a reload. Each diagnostic sensor becomes available when its own
+report supplies a valid value. A session check works before the first
+repair plan.
+
+Removing or disabling the last active configuration immediately removes
+the sidebar and services. The retained routes return HTTP 404 to an
+administrator until setup runs again. Explicit legacy YAML can keep ASM
+active. Remove the YAML declaration as well for a full uninstall.
+
+Remove the integration under **Settings → Devices & services**, remove
 `<config>/custom_components/alexa_surface_manager/` and restart Home Assistant.
 Reports and policies remain in the configured output directory. Review them
 before manual cleanup. Removing ASM leaves Alexa's inventory and your

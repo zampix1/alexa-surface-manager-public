@@ -35,7 +35,10 @@ class PanelSelectorBoundaryTest(unittest.TestCase):
         async def service_call(*args, **kwargs):
             self.calls.append((args, kwargs))
 
-        self.hass = SimpleNamespace(services=SimpleNamespace(async_call=service_call))
+        self.hass = SimpleNamespace(
+            services=SimpleNamespace(async_call=service_call),
+            data={fa.DOMAIN: {panel.DATA_PANEL_REGISTERED: True, panel.DATA_CLIENT: object()}},
+        )
 
     def request(self, data, execute=True, confirmation="EXECUTE", service="rename_endpoint"):
         payload = {

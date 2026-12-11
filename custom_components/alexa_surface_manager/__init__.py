@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 from functools import partial, wraps
 import difflib
@@ -36,6 +36,7 @@ from .const import (
     CONF_OUTPUT_DIR,
     CONF_ROOM_NAME_MAP,
     DATA_CLIENT,
+    DATA_DIAGNOSTICS_COORDINATOR,
     DATA_SERVICES_REGISTERED,
     DATA_PANEL_REGISTERED,
     DEFAULT_OUTPUT_DIR,
@@ -241,7 +242,7 @@ from .native_bridge import (
     native_handler_fixture_report,
     native_state_report_preview as native_state_report_preview_payload,
 )
-from .panel import async_register_panel_views
+from .panel import async_register_panel_views, async_unregister_panel
 from .policy_render import render_ignore_policy_report as render_ignore_policy_payload
 from .semantic_model import build_semantic_device_model_report as build_semantic_device_model_payload
 from .yaml_plans import (
@@ -252,6 +253,12 @@ from .yaml_plans import (
 
 
 _LOGGER = logging.getLogger(__name__)
+
+# Keep the explicit YAML fallback separate from the disposable entry runtime.
+_YAML_CONFIG = f"{DOMAIN}_yaml_config"
+_YAML_PLATFORMS = "yaml_platforms"
+_ACTIVE_ENTRY = "active_entry"
+_REGISTERED_SERVICES = "registered_services"
 
 
 def _observe_apply_result(service: str, execute: bool, counts: dict[str, Any], report_path: str) -> None:
@@ -324,47 +331,114 @@ def _group_selector_from_call(call: ServiceCall) -> dict[str, Any]:
     }
 
 
-async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Set up AlexaSurfaceManager from YAML."""
-    conf = config.get(DOMAIN) or {}
-    # Duplicate-mode guard: if a config entry already exists for the domain,
-    # skip the legacy YAML platform setup so platforms are not loaded twice and
-    # hass.data[DOMAIN] is not overwritten. Services/panel stay registered.
-    if hass.config_entries.async_entries(DOMAIN):
-        return True
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][CONF_OUTPUT_DIR] = conf.get(CONF_OUTPUT_DIR, DEFAULT_OUTPUT_DIR)
-    hass.data[DOMAIN][CONF_ROOM_NAME_MAP] = dict(conf.get(CONF_ROOM_NAME_MAP) or {})
-    hass.data[DOMAIN][DATA_CLIENT] = AlexaCloudClient(hass, conf.get(CONF_ACCOUNT))
+def _configure_runtime(hass: HomeAssistant, account: str | None, options: Mapping[str, Any]) -> None:
+    """Replace account-bound state, retaining registrations owned by active YAML."""
+    data = hass.data.setdefault(DOMAIN, {})
+    data.pop("_panel_previews", {}).clear()
+    for key in list(data):
+        if key.startswith("last_"):
+            del data[key]
+    data[CONF_OUTPUT_DIR] = options.get(CONF_OUTPUT_DIR) or DEFAULT_OUTPUT_DIR
+    data[CONF_ROOM_NAME_MAP] = dict(options.get(CONF_ROOM_NAME_MAP) or {})
+    data[DATA_CLIENT] = AlexaCloudClient(hass, account or None)
     _async_register_panel(hass)
     _async_register_services(hass)
+
+
+def _maybe_start_yaml(hass: HomeAssistant, removed: ConfigEntry | None = None) -> None:
+    """Only explicit YAML without an enabled entry may own diagnostic platforms."""
+    if _YAML_CONFIG not in hass.data or DOMAIN in hass.data:
+        return
+    if any(
+        entry is not removed and getattr(entry, "disabled_by", None) is None
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    ):
+        return
+    conf = hass.data[_YAML_CONFIG]
+    _configure_runtime(hass, conf.get(CONF_ACCOUNT), conf)
+    hass.data[DOMAIN][_YAML_PLATFORMS] = True
     for platform in PLATFORMS:
-        hass.async_create_task(discovery.async_load_platform(hass, platform, DOMAIN, {}, config))
+        hass.async_create_task(discovery.async_load_platform(hass, platform, DOMAIN, {}, {DOMAIN: conf}))
+
+
+async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
+    """Defer explicit YAML to an enabled config entry if one exists."""
+    if DOMAIN in config:
+        hass.data[_YAML_CONFIG] = dict(config[DOMAIN] or {})
+        _maybe_start_yaml(hass)
     return True
+
+
+async def _async_entry_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the active entry with changed options and a fresh client."""
+    data = hass.data.get(DOMAIN, {})
+    if data.get(_ACTIVE_ENTRY) is entry and entry.disabled_by is None:
+        data.pop("_panel_previews", {}).clear()
+        await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def _async_refresh_yaml_diagnostics(hass: HomeAssistant) -> None:
+    """Already discovered entities keep their coordinator when the source changes."""
+    coordinator = hass.data[DOMAIN].get(DATA_DIAGNOSTICS_COORDINATOR)
+    if coordinator is not None:
+        await coordinator.async_refresh()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up AlexaSurfaceManager from a config entry."""
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][CONF_OUTPUT_DIR] = entry.options.get(CONF_OUTPUT_DIR, DEFAULT_OUTPUT_DIR)
-    hass.data[DOMAIN][CONF_ROOM_NAME_MAP] = dict(entry.options.get(CONF_ROOM_NAME_MAP) or {})
-    hass.data[DOMAIN][DATA_CLIENT] = AlexaCloudClient(hass, entry.data.get(CONF_ACCOUNT) or None)
-    _async_register_panel(hass)
-    _async_register_services(hass)
-    await hass.config_entries.async_forward_entry_setups(entry, list(PLATFORMS))
+    """Use one active config entry and one set of diagnostic platforms."""
+    data = hass.data.setdefault(DOMAIN, {})
+    if _ACTIVE_ENTRY in data:
+        return data[_ACTIVE_ENTRY] is entry
+    data[_ACTIVE_ENTRY] = entry
+    try:
+        _configure_runtime(hass, entry.data.get(CONF_ACCOUNT), entry.options)
+        if data.get(_YAML_PLATFORMS):
+            await _async_refresh_yaml_diagnostics(hass)
+        else:
+            await hass.config_entries.async_forward_entry_setups(entry, list(PLATFORMS))
+        entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
+    except BaseException:
+        await _async_release_runtime(hass)
+        raise
     return True
+
+
+async def _async_release_runtime(hass: HomeAssistant) -> None:
+    """Restore active YAML or tear down all resources owned by the entry."""
+    from .diagnostics_coordinator import async_shutdown_diagnostics_coordinator
+
+    data = hass.data[DOMAIN]
+    data.pop(_ACTIVE_ENTRY, None)
+    if data.get(_YAML_PLATFORMS):
+        conf = hass.data[_YAML_CONFIG]
+        _configure_runtime(hass, conf.get(CONF_ACCOUNT), conf)
+        await _async_refresh_yaml_diagnostics(hass)
+        return
+    data.pop("_panel_previews", {}).clear()
+    for service in data.get(_REGISTERED_SERVICES, ()):
+        hass.services.async_remove(DOMAIN, service)
+    async_unregister_panel(hass)
+    await async_shutdown_diagnostics_coordinator(hass)
+    hass.data.pop(DOMAIN).clear()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload AlexaSurfaceManager config entry platforms and detach diagnostics listeners."""
-    from .diagnostics_coordinator import async_shutdown_diagnostics_coordinator
-
-    unloaded = await hass.config_entries.async_unload_platforms(entry, list(PLATFORMS))
-    if not unloaded:
-        return False
-
-    await async_shutdown_diagnostics_coordinator(hass)
+    """Release the active entry only after a successful platform unload."""
+    data = hass.data.get(DOMAIN)
+    if data is None or data.get(_ACTIVE_ENTRY) is not entry:
+        return True
+    if not data.get(_YAML_PLATFORMS):
+        if not await hass.config_entries.async_unload_platforms(entry, list(PLATFORMS)):
+            return False
+    await _async_release_runtime(hass)
+    if entry.disabled_by is not None:
+        _maybe_start_yaml(hass)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Resume deferred YAML after removal, never on a normal entry reload."""
+    _maybe_start_yaml(hass, removed=entry)
 
 
 def _async_register_panel(hass: HomeAssistant) -> None:
@@ -4921,8 +4995,10 @@ def _build_room_sync_plan_from_audit(
 
 
 def _async_register_services(hass: HomeAssistant) -> None:
-    if hass.data[DOMAIN].get(DATA_SERVICES_REGISTERED):
+    runtime = hass.data[DOMAIN]
+    if runtime.get(DATA_SERVICES_REGISTERED):
         return
+    registered = runtime[_REGISTERED_SERVICES] = []
 
     async def start_discovery(call: ServiceCall) -> None:
         client = _client(hass)
@@ -6587,6 +6663,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         """Protect direct service calls independently of the admin-only panel."""
         @wraps(handler)
         async def guarded(call: ServiceCall) -> None:
+            client = runtime.get(DATA_CLIENT)
             # HA assigns user_id=None to internal calls (including scheduled
             # workflows). Never derive authority from service data or parent_id.
             context = getattr(call, "context", None)
@@ -6599,9 +6676,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 user = await hass.auth.async_get_user(user_id)
                 if user is None or not user.is_active or not user.is_admin:
                     raise Unauthorized()
+            if hass.data.get(DOMAIN) is not runtime or runtime.get(DATA_CLIENT) is not client:
+                raise HomeAssistantError("AlexaSurfaceManager configuration changed")
             await handler(call)
 
         hass.services.async_register(DOMAIN, service, guarded, schema=schema)
+        registered.append(service)
 
     register_admin_service(
         SERVICE_REFRESH_INVENTORY,

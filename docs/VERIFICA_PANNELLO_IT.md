@@ -1,8 +1,32 @@
 # Revisione del pannello prima della beta
 
-**Aggiornamento dell'11 dicembre 2026.** Le tabelle di seguito conservano le
-prove iniziali per permettere di riprodurre le regressioni. I risultati
-successivi si riferiscono a prove locali con dati sintetici.
+**Aggiornamento del 12 dicembre 2026.** Le fasi 4–10 riportano prove con
+dati sintetici. Le fasi 11–13B includono un collaudo su una seconda istanza
+di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fasi 11–13B · Collaudo su Home Assistant
+
+La prova ha usato HAOS 18.4, Core 2026.12.2 e Alexa Media Player 5.24.1.
+Senza AMP il flusso si ferma prima della registrazione. Con AMP installato
+senza account si configura ASM e si ottiene un errore di sessione nel report.
+Con AMP autenticato sono riusciti la lettura del catalogo, il confronto e
+l'analisi. Nessuna scrittura cloud o prova di comando fisico.
+
+| Caso | Verifica dopo la correzione |
+|---|---|
+| ASM-012 · Privacy | L'utente standard vede sulle 19 entità solo gli attributi HA per nome, icona e classe. Le API dati e azioni restituiscono 401. I percorsi restano nel riepilogo amministrativo. |
+| ASM-013 · Disattivazione e rimozione | Senza YAML esplicito, zero servizi e zero entità, nessuna voce nel menu, pagina HTML e tre API a 404 per l'amministratore. Alla riattivazione o alla nuova aggiunta ritornano 60 servizi e 19 entità con gli stessi ID. I report rimangono invariati. |
+| ASM-014 · Disponibilità | In una cartella vuota le entità sono indisponibili. Il controllo reale della sessione mostra `ok` senza piano. Un report di prova separato produce `error`, un conteggio zero e un avviso attivo. |
+| ASM-015 · Opzioni | Il cambio di cartella e il ripristino agiscono subito. La nuova anteprima è necessaria dopo il cambio del client. |
+
+L'utente standard riceve 401 anche via servizi diretti. Le quattro operazioni
+di coda senza anteprima ricevono 409 per l'amministratore e 401 per l'utente
+standard. Nessuna richiesta respinta produce nuovi report. La pagina HTML
+statica dell'integrazione attiva è necessaria al caricamento dell'iframe.
+Il comportamento con configurazione YAML esplicita e gli errori di scaricamento
+delle piattaforme sono coperti dai test locali.
+
+## Prove precedenti
 
 ### Fasi 4–6
 

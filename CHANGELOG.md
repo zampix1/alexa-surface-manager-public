@@ -38,9 +38,21 @@ has been published.
 - Updated the Italian guides and reviewed both PDF editions. Recorded the
   synthetic browser checks separately from the original audit.
 
+### Diagnostic privacy and lifecycle
+
+- ASM-012 removes report paths, output directories and detailed attributes
+  from entity states. Administrators retain the report details in the panel.
+- ASM-013 removes services and the sidebar when no active configuration remains.
+  Retained routes return HTTP 404 until setup runs again. Explicit YAML can
+  resume when a config entry is removed. Existing reports are preserved.
+- ASM-014 derives each diagnostic state from its own source. Session status
+  can show success or failure before a repair plan exists.
+- ASM-015 reloads changed options and invalidates previews from the old client.
+- Verified a clean manual installation and a subsequent upgrade on a separate
+  Home Assistant instance. Tested role checks, read-only inventory, removal,
+  immediate reinstallation and automatic option changes.
+
 ### Before testing
 
-Use a single authenticated Alexa Media Player account. Clean-install testing
-on a second Home Assistant instance and live non-admin service permission checks
-are pending. Group discovery can fail. Read the [known limits](README.md#limits-of-this-candidate)
+Use a single authenticated Alexa Media Player account. Group discovery can fail. Read the [known limits](README.md#limits-of-this-candidate)
 and [support scope](SUPPORT.md) before making changes.

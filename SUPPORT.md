@@ -8,10 +8,12 @@ guaranteed response time.
 Use the [manual installation procedure](README.md#installation) on an isolated
 Home Assistant instance with one authenticated Alexa Media Player (AMP)
 account and administrator access. Start with [session and inventory checks](README.md#first-check).
-Clean-install validation on a second instance (P0-1) is still pending.
+The manual installation and a representative set of access checks passed
+on Home Assistant OS 18.4 with Core 2026.12.2 and AMP 5.24.1. The checks
+covered administrator, standard and anonymous requests to panel endpoints,
+direct HA service access and rejection of missing queue previews. The
+[validation notes](docs/AI_HANDOFF.md) describe the limits of these tests.
 
-The panel checks administrator access. Permissions for direct service calls
-still need validation. Keep access restricted to trusted administrators.
 Review every proposed cloud or configuration change first. Follow the
 individual action's `execute` and, where required, `confirm` settings.
 

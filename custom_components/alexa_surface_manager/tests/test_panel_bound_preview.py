@@ -42,7 +42,7 @@ class BoundPreview(unittest.IsolatedAsyncioTestCase):
         self.row_status = "DRY_RUN"
         self.calls = []
         self.writes = []
-        self.data = {panel.DATA_CLIENT: self, panel.CONF_OUTPUT_DIR: "."}
+        self.data = {panel.DATA_CLIENT: self, panel.CONF_OUTPUT_DIR: ".", panel.DATA_PANEL_REGISTERED: True}
         self.hass = SimpleNamespace(services=self, data={fa.DOMAIN: self.data}, config=SimpleNamespace(
             path=lambda: str(self.directory)), async_add_executor_job=self.job)
         self.user = SimpleNamespace(id="admin", is_admin=True, is_active=True)
@@ -193,7 +193,9 @@ class BoundPreview(unittest.IsolatedAsyncioTestCase):
         hass = self.hass = FakeHass(str(self.directory))
         hass.services = SchemaAwareServices()
         client = fa.AlexaCloudClient(hass)
-        hass.data[fa.DOMAIN].update({panel.DATA_CLIENT: client, panel.CONF_OUTPUT_DIR: "."})
+        hass.data[fa.DOMAIN].update({
+            panel.DATA_CLIENT: client, panel.CONF_OUTPUT_DIR: ".", panel.DATA_PANEL_REGISTERED: True,
+        })
         inventory = {"generated_at": self.plan["generated_at"], "endpoints": [self.endpoint],
                      "groups": [{"name": "Room", "group_id": "g"}], "members": [], "counts": {}}
         client.async_account_identity = AsyncMock(return_value="account")

@@ -11,7 +11,22 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 
 from .const import DOMAIN
-from .diagnostics_coordinator import async_get_diagnostics_coordinator
+from .diagnostics_coordinator import async_get_diagnostics_coordinator, diagnostic_value
+
+_ATTENTION_SIGNALS = (
+    ("findings_total",),
+    ("alexa_session_status",),
+    ("voice_ready_status",),
+    ("voice_ready_counts", "critical"),
+    ("voice_ready_counts", "warnings"),
+    ("post_discovery_status",),
+    ("post_discovery_counts", "drift_total"),
+    ("post_discovery_counts", "needs_diff_after_discovery"),
+    ("post_discovery_counts", "discovery_failed"),
+    ("attention_status",),
+    ("attention_counts", "critical"),
+    ("attention_counts", "warnings"),
+)
 
 
 async def async_setup_platform(
@@ -39,7 +54,7 @@ class AlexaSurfaceManagerNeedsAttentionBinarySensor(
     CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]],
     BinarySensorEntity,
 ):
-    """Report whether the latest AlexaSurfaceManager repair plan needs attention."""
+    """Report whether any available diagnostic signal needs attention."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
     _attr_icon = "mdi:alert-circle-check-outline"
@@ -48,56 +63,19 @@ class AlexaSurfaceManagerNeedsAttentionBinarySensor(
 
     @property
     def available(self) -> bool:
-        return bool(self.coordinator.data and self.coordinator.data.get("available"))
+        return super().available and self.is_on is not None
 
     @property
     def is_on(self) -> bool | None:
-        data = self.coordinator.data or {}
-        findings_total = data.get("findings_total")
-        voice_counts = data.get("voice_ready_counts") if isinstance(data.get("voice_ready_counts"), dict) else {}
-        voice_attention = int(voice_counts.get("critical") or 0) + int(voice_counts.get("warnings") or 0)
-        post_counts = data.get("post_discovery_counts") if isinstance(data.get("post_discovery_counts"), dict) else {}
-        post_attention = (
-            int(post_counts.get("drift_total") or 0)
-            + int(post_counts.get("needs_diff_after_discovery") or 0)
-            + int(post_counts.get("discovery_failed") or 0)
-        )
-        session_attention = data.get("alexa_session_status") == "error"
-        attention_counts = data.get("attention_counts") if isinstance(data.get("attention_counts"), dict) else {}
-        attention_attention = int(attention_counts.get("critical") or 0) + int(attention_counts.get("warnings") or 0)
-        if session_attention:
-            return True
-        if attention_attention:
-            return True
-        if post_attention:
-            return True
-        if voice_attention:
-            return True
-        if findings_total is None:
-            return None
-        return int(findings_total) > 0
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        data = self.coordinator.data or {}
-        return {
-            "findings_total": data.get("findings_total"),
-            "sections": data.get("sections") or {},
-            "repair_plan_path": data.get("repair_plan_path"),
-            "last_report_path": data.get("last_report_path"),
-            "alexa_session_counts": data.get("alexa_session_counts"),
-            "alexa_session_path": data.get("alexa_session_path"),
-            "alexa_session_status": data.get("alexa_session_status"),
-            "voice_ready_counts": data.get("voice_ready_counts"),
-            "voice_ready_path": data.get("voice_ready_path"),
-            "voice_ready_status": data.get("voice_ready_status"),
-            "post_discovery_counts": data.get("post_discovery_counts"),
-            "post_discovery_path": data.get("post_discovery_path"),
-            "post_discovery_status": data.get("post_discovery_status"),
-            "attention_counts": data.get("attention_counts"),
-            "attention_path": data.get("attention_path"),
-            "attention_status": data.get("attention_status"),
-        }
+        result = None
+        for path in _ATTENTION_SIGNALS:
+            value = diagnostic_value(self.coordinator.data, path)
+            if value is None:
+                continue
+            if (isinstance(value, int) and value > 0) or value in {"error", "critical", "warning"}:
+                return True
+            result = False
+        return result
 
     @property
     def device_info(self) -> dict[str, Any]:

@@ -32,8 +32,15 @@ before sharing. Provide a minimal synthetic example whenever possible.
 
 - Restrict access to trusted Home Assistant administrators. Public exposure
   of the API or integration panel is unsupported.
-- The HTTP views and user-initiated service calls require an administrator.
-  The service guard checks for an active account. Home Assistant contexts
+- The sidebar, HTTP data, actions and user-initiated service calls require
+  an administrator. The iframe loads its static HTML without authentication.
+  Removing the last active configuration hides the sidebar and disables the
+  handlers. Check for an explicit YAML declaration if ASM remains active.
+- HA users with entity access can still read status and aggregate counts.
+  The current integration omits file paths and detailed report attributes
+  from all 19 diagnostic entities. Existing recorder data, backups and exports
+  can retain old attributes. Review those separately before sharing.
+- The service guard checks for an active account. Home Assistant contexts
   with no user ID are trusted internal calls, including automated tasks.
   Missing contexts are rejected. Limit who can edit automations and scripts.
 - A panel write requires an unambiguous account, a current proposal no older

@@ -216,7 +216,7 @@ class RepositoryShapeContracts(unittest.TestCase):
         # these digests. A reviewed document must never change silently.
         reviewed = {
             "docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf":
-                "dc1c4988e647c00829dce0dcbfc58b9407673ca8f353352e048db3644c4a2578",
+                "2e669c60fb422cd3b264eb808af81b0ce97d456f92ccff61afeacb02cb937a66",
             "docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf":
                 "abd908e44b50d00512865646ac9d438547677cdca800c0f9ca051d0e3a6c5423",
         }
