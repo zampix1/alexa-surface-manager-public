@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import secrets
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +16,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 
 from .client import validate_entity_id_selector, validate_selector_text
+from .panel_evidence import PanelRejected, capture_panel_report, revision
 from .const import (
+    DATA_CLIENT,
     CONF_OUTPUT_DIR,
     DATA_DIAGNOSTICS_COORDINATOR,
     DEFAULT_OUTPUT_DIR,
@@ -82,6 +87,7 @@ MAX_PANEL_ROWS = 250
 INVENTORY_REPORT_PREFIX = "inventory"
 
 PANEL_REPORTS = {
+    SERVICE_EXPORT_REPORT: ("format",),
     INVENTORY_REPORT_PREFIX: ("endpoints", "groups", "members"),
     SERVICE_CHECK_ALEXA_SESSION: ("errors",),
     SERVICE_AUDIT_ALEXA_TO_HA: (
@@ -115,6 +121,7 @@ PANEL_REPORTS = {
     ),
     SERVICE_BUILD_POST_DISCOVERY_DRIFT: ("rows",),
     SERVICE_BUILD_ATTENTION_REPORT: (
+        "optional_unavailable_sources",
         "rows", "quick_actions", "sources", "schema_version", "canonical",
         "findings", "history", "information", "complete", "missing_sources",
         "stale_sources", "partial_sources", "coverage", "freshness",
@@ -159,6 +166,7 @@ PANEL_REPORTS = {
     SERVICE_RENDER_SEMANTIC_POLICY: ("rows", "rendered_yaml"),
     SERVICE_APPLY_SEMANTIC_POLICY: ("results", "errors"),
     SERVICE_BUILD_VOICE_READY_REPORT: (
+        "optional_unavailable_sources",
         "rows", "sources", "schema_version", "canonical", "findings", "history",
         "information", "complete", "missing_sources", "stale_sources", "partial_sources",
         "coverage", "freshness",
@@ -384,10 +392,16 @@ def _load_panel_data(report_dir: Path, summary: dict[str, Any]) -> dict[str, Any
             "available": True,
             "path": str(report_path),
             "file": report_path.name,
+            "revision": revision(payload),
             "generated_at": payload.get("generated_at"),
             "counts": payload.get("counts") if isinstance(payload.get("counts"), dict) else {},
             "status_counts": payload.get("status_counts") if isinstance(payload.get("status_counts"), dict) else {},
             "observation": {
+                "matched": payload.get("matched") if type(payload.get("matched")) is int else None,
+                "reason": payload.get("reason") if payload.get("reason") in (
+                    "missing_skill_id", "execute_requires_confirm_true", "not_enough_inventory_reports",
+                    "alexa_yaml_missing", "missing_snapshot", "missing_native_snapshot",
+                ) else "",
                 "status": str(payload.get("status") or "")[:120],
                 "execute": payload.get("execute") if isinstance(payload.get("execute"), bool) else None,
                 "dry_run": payload.get("dry_run") if isinstance(payload.get("dry_run"), bool) else None,
@@ -399,6 +413,17 @@ def _load_panel_data(report_dir: Path, summary: dict[str, Any]) -> dict[str, Any
             "max_panel_rows": MAX_PANEL_ROWS,
             "data": {section: _limit_section(payload.get(section)) for section in sections},
         }
+        if prefix == SERVICE_EXPORT_REPORT:
+            reports[prefix]["data"]["artifact_name"] = Path(str(payload.get("export_path") or "")).name
+    workflow = reports.get("run_voice_ready_check", {})
+    for row in workflow.get("data", {}).get("results") or ():
+        if not isinstance(row, dict) or row.get("status") not in {"OPTIONAL_UNAVAILABLE", "ERROR", "SKIPPED"}:
+            continue
+        service = row.get("service")
+        key = "inventory" if service == "refresh_inventory" else service
+        current = reports.get(key, {})
+        if current.get("available") and Path(current["path"]).stat().st_mtime_ns <= Path(workflow["path"]).stat().st_mtime_ns:
+            reports[key] = {"available": False, "reason": row["status"], "history": current.get("history", [])}
     return {"summary": summary, "reports": reports}
 
 
@@ -462,6 +487,8 @@ def _clean_action(service: str, data: dict[str, Any], *, execute: bool = False) 
                 validator = validate_entity_id_selector if key == "entity_id" else validate_selector_text
                 validator(data[key])
     cleaned = {key: value for key, value in data.items() if key in PANEL_ACTION_FIELDS and value not in ("", None)}
+    if "state_report_path" in data and service == SERVICE_BUILD_NATIVE_DISPATCH_DRY_RUN:
+        cleaned["state_report_path"] = data["state_report_path"]
     if execute and service in PANEL_EXECUTE_SERVICES:
         cleaned["execute"] = True
     elif service in FORCE_DRY_RUN_SERVICES:
@@ -483,7 +510,7 @@ def _is_admin_request(request: Any) -> bool:
         user = request["hass_user"]
     except (TypeError, KeyError):
         return False
-    return bool(getattr(user, "is_admin", False))
+    return bool(getattr(user, "is_admin", False) and getattr(user, "is_active", True))
 
 
 def _require_admin(request: web.Request) -> None:
@@ -520,6 +547,134 @@ class AlexaSurfaceManagerPanelDataView(HomeAssistantView):
         return self.json(data)
 
 
+# Only sections from which buildPlanRows actually constructs cloud proposals.
+_PLAN_SECTIONS = {
+    SERVICE_BUILD_ROOM_SYNC_PLAN: None,
+    SERVICE_BUILD_AUTOFIX_PLAN: None,
+    SERVICE_BUILD_RENAME_ADVISOR: "endpoint_rows",
+    SERVICE_AUDIT_COMPLEX_DEVICES: "duplicate_logical_devices",
+    SERVICE_BUILD_ROOM_MEMBERSHIP_EDITOR: "rows",
+    SERVICE_BUILD_ROOM_ASSIGNMENT_EDITOR: "rows",
+    SERVICE_BUILD_HOMELESS_TRIAGE: "rows",
+    SERVICE_BUILD_VOICE_COMMAND_REPORT: "rows",
+    SERVICE_BUILD_SEMANTIC_DEVICE_MODEL: "suggested_actions",
+}
+
+
+def _plan_actions(report: dict, section: str | None):
+    """Include blocked duplicates when checking uniqueness."""
+    if section is None:
+        for bucket in ("safe_actions", "manual_review_actions", "blocked_actions"):
+            for action in report.get(bucket) or []:
+                yield action, bucket == "blocked_actions"
+    elif section == "suggested_actions":
+        for action in report.get(section) or []:
+            yield action, False
+    else:
+        for row in report.get(section) or []:
+            if isinstance(row, dict):
+                for action in row.get("suggested_actions") or []:
+                    yield action, bool(row.get("blocked_reason") or row.get("blocked"))
+
+
+def _check_plan(report_dir: Path, key: dict, service: str, data: dict) -> None:
+    """Resolve the latest plan on disk. A request never supplies a path."""
+    prefix = key.get("report_key")
+    if not isinstance(prefix, str) or prefix not in _PLAN_SECTIONS:
+        raise PanelRejected("plan_required")
+    paths = sorted(report_dir.glob(f"{prefix}_*.json"), key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    if not paths or paths[0].name != key.get("file"):
+        raise PanelRejected("plan_changed")
+    if len(paths) > 1 and paths[0].stat().st_mtime_ns == paths[1].stat().st_mtime_ns:
+        raise PanelRejected("plan_ambiguous")
+    report = _read_json(paths[0])
+    if revision(report) != key.get("revision") or report.get("errors") or report.get("error"):
+        raise PanelRejected("plan_changed")
+    if (str(report.get("status") or "").lower() not in ("", "ok", "success", "ready", "complete")
+            or report.get("complete") is False or report.get("ok") is False):
+        raise PanelRejected("plan_unavailable")
+    try:
+        age = time.time() - datetime.fromisoformat(str(report.get("generated_at"))).timestamp()
+    except (ValueError, OverflowError, OSError):
+        raise PanelRejected("plan_undated") from None
+    if not -300 <= age <= 86400:
+        raise PanelRejected("plan_expired")
+    workflow = _latest_report(report_dir, SERVICE_RUN_VOICE_READY_CHECK)
+    if workflow and workflow.stat().st_mtime_ns >= paths[0].stat().st_mtime_ns:
+        for step in _read_json(workflow).get("results") or ():
+            if isinstance(step, dict) and step.get("service") == prefix and step.get("status") != "OK":
+                raise PanelRejected("plan_unavailable")
+    audit = _latest_report(report_dir, SERVICE_AUDIT_ALEXA_TO_HA)
+    if audit and audit.stat().st_mtime_ns > paths[0].stat().st_mtime_ns:
+        raise PanelRejected("audit_changed")
+    if prefix == SERVICE_BUILD_AUTOFIX_PLAN:
+        repair = _latest_report(report_dir, SERVICE_BUILD_REPAIR_PLAN)
+        if repair is None or str(repair) != report.get("repair_plan_path"):
+            raise PanelRejected("source_plan_changed")
+    matches = []
+    for action, blocked in _plan_actions(report, _PLAN_SECTIONS[prefix]):
+        if not isinstance(action, dict) or action.get("service") != service:
+            continue
+        proposal = action.get("data")
+        if not isinstance(proposal, dict):
+            continue
+        if revision(_clean_action(service, proposal)) == revision(data):
+            matches.append(blocked or action.get("blocked_reason") or action.get("blocked")
+                           or action.get("risk_level") == "blocked" or action.get("execute_allowed") is False
+                           or str(action.get("status", "")).lower() in ("blocked", "revoked", "disabled"))
+    if len(matches) != 1 or matches[0] or data.get("allow_multiple") or data.get("output_dir"):
+        raise PanelRejected("proposal_missing_ambiguous_or_blocked")
+
+
+async def _dispatch_panel(hass, request, payload, service, data, execute):
+    """A panel write consumes one user-, plan-, client- and target-bound preview."""
+    key = payload.get("plan_key")
+    account = expected = binding = ""
+    if execute or key is not None:
+        user_id = getattr(request["hass_user"], "id", None)
+        if service not in PANEL_EXECUTE_SERVICES or not isinstance(key, dict) or not user_id:
+            raise PanelRejected("plan_required")
+        store = hass.data[DOMAIN].setdefault("_panel_previews", {})
+        now = time.monotonic()
+        for token, (deadline, _, _) in list(store.items()):
+            if deadline <= now:
+                store.pop(token)
+        ticket = store.pop(str(payload.get("preview_token") or ""), None) if execute else None
+        if execute and not ticket:
+            raise PanelRejected("preview_required")
+        client = hass.data[DOMAIN][DATA_CLIENT]
+        account = await client.async_account_identity()
+        if not account:
+            raise PanelRejected("account_required")
+        dry_data = {**data, "execute": False}
+        binding = revision([user_id, account, key, service, dry_data])
+        if ticket:
+            if ticket[1] != binding:
+                raise PanelRejected("preview_changed")
+            expected = ticket[2]
+        await hass.async_add_executor_job(_check_plan, _report_dir(hass), key, service, dry_data)
+        if (hass.data[DOMAIN].get(DATA_CLIENT) is not client or not _is_admin_request(request)
+                or (ticket and ticket[0] <= time.monotonic())):
+            raise PanelRejected("preview_expired")
+    prefix = INVENTORY_REPORT_PREFIX if service == SERVICE_REFRESH_INVENTORY else service
+    with capture_panel_report(prefix, account, expected) as evidence:
+        await hass.services.async_call(DOMAIN, service, data, blocking=True)
+    result = {
+        "ok": True, "service": service, "data": data, "execute": execute,
+        "report_file": evidence.file,
+        "report_revision": revision(evidence.report) if evidence.file else "",
+    }
+    if account and not execute and evidence.valid_preview():
+        if hass.data[DOMAIN].get(DATA_CLIENT) is not client or await client.async_account_identity() != account:
+            raise PanelRejected("account_changed")
+        while len(store) >= 256:
+            store.pop(next(iter(store)))
+        token = secrets.token_urlsafe(32)
+        store[token] = (time.monotonic() + 300, binding, evidence.target)
+        result["preview_token"] = token
+    return result
+
+
 class AlexaSurfaceManagerPanelActionView(HomeAssistantView):
     """Run a limited set of panel actions."""
 
@@ -535,6 +690,8 @@ class AlexaSurfaceManagerPanelActionView(HomeAssistantView):
             payload = await request.json()
         except json.JSONDecodeError:
             return self.json({"ok": False, "error": "invalid_json"}, status_code=400)
+        if not isinstance(payload, dict) or not isinstance(payload.get("execute", False), bool):
+            return self.json({"ok": False, "error": "invalid_payload"}, status_code=400)
         service = str(payload.get("service") or "")
         if service not in PANEL_ACTION_SERVICES:
             return self.json({"ok": False, "error": "service_not_allowed"}, status_code=400)
@@ -548,8 +705,11 @@ class AlexaSurfaceManagerPanelActionView(HomeAssistantView):
             data = _clean_action(service, raw_data, execute=execute_requested)
         except ValueError:
             return self.json({"ok": False, "error": "invalid_selector"}, status_code=400)
-        await hass.services.async_call(DOMAIN, service, data, blocking=True)
-        return self.json({"ok": True, "service": service, "data": data, "execute": execute_requested})
+        try:
+            result = await _dispatch_panel(hass, request, payload, service, data, execute_requested)
+        except PanelRejected as err:
+            return self.json({"ok": False, "error": str(err)}, status_code=409)
+        return self.json(result)
 
 
 class AlexaSurfaceManagerPanelView(HomeAssistantView):

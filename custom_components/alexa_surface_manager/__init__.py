@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from datetime import datetime
-from functools import partial
+from functools import partial, wraps
 import difflib
 import hashlib
 import json
@@ -21,7 +22,7 @@ import yaml
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -614,9 +615,11 @@ def _load_yaml_mapping(path: Path, *, label: str) -> dict[str, Any]:
     if not path.exists():
         raise HomeAssistantError(f"{label} {path} does not exist")
     try:
-        payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        payload = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as err:
         raise HomeAssistantError(f"Cannot read {label} {path}: {err}") from err
+    if payload is None:
+        return {}
     if not isinstance(payload, dict):
         raise HomeAssistantError(f"{label} {path} must contain a YAML mapping")
     return payload
@@ -1751,12 +1754,22 @@ def _voice_ready_row(
     )
 
 
-def _build_voice_ready_report(source_reports: dict[str, tuple[str, dict[str, Any]] | None]) -> dict[str, Any]:
-    return build_diagnostic_findings(source_reports, VOICE_READY_SOURCES)
+def _build_voice_ready_report(
+    source_reports: dict[str, tuple[str, dict[str, Any]] | None],
+    *, optional_unavailable_sources: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    return build_diagnostic_findings(
+        source_reports, VOICE_READY_SOURCES, optional_unavailable_sources=optional_unavailable_sources,
+    )
 
 
-def _build_attention_report(source_reports: dict[str, tuple[str, dict[str, Any]] | None]) -> dict[str, Any]:
-    return build_attention_report_payload(source_reports, VOICE_READY_SOURCES)
+def _build_attention_report(
+    source_reports: dict[str, tuple[str, dict[str, Any]] | None],
+    *, optional_unavailable_sources: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    return build_attention_report_payload(
+        source_reports, VOICE_READY_SOURCES, optional_unavailable_sources=optional_unavailable_sources,
+    )
 
 
 def _native_state_payloads(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
@@ -2673,9 +2686,11 @@ def _load_optional_yaml_mapping(path: Path, *, label: str) -> tuple[dict[str, An
     if not path.exists():
         return {}, f"{label} not found: {path}"
     try:
-        payload = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        payload = yaml.safe_load(path.read_text(encoding="utf-8"))
     except Exception as err:  # noqa: BLE001
         return {}, f"{label} parse failed: {err}"
+    if payload is None:
+        return {}, None
     if not isinstance(payload, dict):
         return {}, f"{label} must contain a mapping: {path}"
     return payload, None
@@ -5874,6 +5889,11 @@ def _async_register_services(hass: HomeAssistant) -> None:
         hass.bus.async_fire(EVENT_REPORT, {"service": SERVICE_DELETE_ENDPOINT, "path": path, "report": report})
 
     async def sync_rooms_from_ha_areas(call: ServiceCall) -> None:
+        if call.data.get(CONF_IGNORE_PATH):
+            raise HomeAssistantError(
+                "sync_rooms_from_ha_areas does not apply exclusions. "
+                "Review a dry run without ignore_path before proceeding."
+            )
         client = _client(hass)
         if bool(call.data.get("execute", False)) and not bool(call.data.get("confirm", False)):
             raise HomeAssistantError("sync_rooms_from_ha_areas requires confirm=true when execute=true")
@@ -6546,362 +6566,324 @@ def _async_register_services(hass: HomeAssistant) -> None:
             {"service": SERVICE_PRUNE_REPORTS, "path": path, "counts": report["counts"]},
         )
 
-    hass.services.async_register(
-        DOMAIN,
+    def register_admin_service(
+        service: str, handler: Callable[[ServiceCall], Awaitable[None]], *, schema: vol.Schema
+    ) -> None:
+        """Protect direct service calls independently of the admin-only panel."""
+        @wraps(handler)
+        async def guarded(call: ServiceCall) -> None:
+            # HA assigns user_id=None to internal calls (including scheduled
+            # workflows). Never derive authority from service data or parent_id.
+            context = getattr(call, "context", None)
+            if context is None or not hasattr(context, "user_id"):
+                raise Unauthorized()
+            user_id = context.user_id
+            if user_id is not None:
+                if not isinstance(user_id, str) or not user_id.strip():
+                    raise Unauthorized()
+                user = await hass.auth.async_get_user(user_id)
+                if user is None or not user.is_active or not user.is_admin:
+                    raise Unauthorized()
+            await handler(call)
+
+        hass.services.async_register(DOMAIN, service, guarded, schema=schema)
+
+    register_admin_service(
         SERVICE_REFRESH_INVENTORY,
         partial(_handler_refresh_inventory, hass, _client, _output_dir),
         schema=REFRESH_INVENTORY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_CHECK_ALEXA_SESSION,
         partial(_handler_check_alexa_session, hass, _client, _output_dir),
         schema=CHECK_ALEXA_SESSION_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_START_DISCOVERY,
         start_discovery,
         schema=START_DISCOVERY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_DIFF_INVENTORY,
         partial(_reports_diff_inventory, hass, _reports_ctx),
         schema=DIFF_INVENTORY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_POST_DISCOVERY_DRIFT,
         partial(_reports_build_post_discovery_drift, hass, _reports_ctx),
         schema=BUILD_POST_DISCOVERY_DRIFT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_EXPORT_REPORT,
         export_report,
         schema=EXPORT_REPORT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_PRUNE_REPORTS,
         prune_reports,
         schema=PRUNE_REPORTS_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_VALIDATE_POLICY,
         partial(_policy_validate_policy, hass, _policy_ctx),
         schema=VALIDATE_POLICY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_POLICY_EDITOR,
         partial(_policy_build_policy_editor, hass, _policy_ctx),
         schema=BUILD_POLICY_EDITOR_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_RENDER_POLICY,
         partial(_policy_render_policy, hass, _policy_ctx),
         schema=RENDER_POLICY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_APPROVED_POLICY_PLAN,
         partial(_policy_build_approved_policy_plan, hass, _policy_ctx),
         schema=BUILD_APPROVED_POLICY_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_APPLY_POLICY,
         apply_policy,
         schema=APPLY_POLICY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_AUDIT_ALEXA_YAML,
         partial(_yaml_audit_alexa_yaml, hass, _yaml_ctx),
         schema=AUDIT_ALEXA_YAML_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_ALEXA_YAML_PLAN,
         partial(_yaml_build_alexa_yaml_plan, hass, _yaml_ctx),
         schema=BUILD_ALEXA_YAML_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_YAML_EDITOR,
         partial(_yaml_build_yaml_editor, hass, _yaml_ctx),
         schema=BUILD_YAML_EDITOR_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_YAML_CLEANUP_PLAN,
         partial(_yaml_build_yaml_cleanup_plan, hass, _yaml_ctx),
         schema=BUILD_YAML_CLEANUP_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_SEMANTIC_YAML_PLAN,
         partial(_yaml_build_semantic_yaml_plan, hass, _yaml_ctx),
         schema=BUILD_SEMANTIC_YAML_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_APPROVED_YAML_PLAN,
         partial(_yaml_build_approved_yaml_plan, hass, _yaml_ctx),
         schema=BUILD_APPROVED_YAML_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_RENDER_ALEXA_YAML,
         partial(_yaml_render_alexa_yaml, hass, _yaml_ctx),
         schema=RENDER_ALEXA_YAML_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_RENDER_SEMANTIC_POLICY,
         partial(_semantic_render_semantic_policy, hass, _semantic_ctx),
         schema=RENDER_SEMANTIC_POLICY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_APPLY_SEMANTIC_POLICY,
         apply_semantic_policy,
         schema=APPLY_SEMANTIC_POLICY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_VOICE_READY_REPORT,
         partial(_voice_build_voice_ready_report, hass, _voice_ctx),
         schema=BUILD_VOICE_READY_REPORT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_ATTENTION_REPORT,
         partial(_voice_build_attention_report, hass, _voice_ctx),
         schema=BUILD_ATTENTION_REPORT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_RUN_VOICE_READY_CHECK,
         partial(_voice_run_voice_ready_check, hass, _voice_ctx),
         schema=RUN_VOICE_READY_CHECK_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_APPLY_ALEXA_YAML_PLAN,
         apply_alexa_yaml_plan,
         schema=APPLY_ALEXA_YAML_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_LIST_ROOMS,
         partial(_reports_list_rooms, hass, _reports_ctx),
         schema=LIST_ROOMS_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_ROOM_MEMBERSHIP_EDITOR,
         partial(_reports_build_room_membership_editor, hass, _reports_ctx),
         schema=BUILD_ROOM_MEMBERSHIP_EDITOR_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_ROOM_ASSIGNMENT_EDITOR,
         partial(_rooms_build_room_assignment_editor, hass, _rooms_ctx),
         schema=BUILD_ROOM_ASSIGNMENT_EDITOR_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_AUDIT_COMPLEX_DEVICES,
         partial(_reports_audit_complex_devices, hass, _reports_ctx),
         schema=AUDIT_COMPLEX_DEVICES_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_VALIDATE_SEMANTIC_POLICY,
         partial(_semantic_validate_semantic_policy, hass, _semantic_ctx),
         schema=VALIDATE_SEMANTIC_POLICY_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_SEMANTIC_DEVICE_MODEL,
         partial(_semantic_build_semantic_device_model, hass, _semantic_ctx),
         schema=BUILD_SEMANTIC_DEVICE_MODEL_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_MASTER_FEATURE_WIZARD,
         partial(_semantic_build_master_feature_wizard, hass, _semantic_ctx),
         schema=BUILD_MASTER_FEATURE_WIZARD_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_MASTER_FEATURE_CREATE_PLAN,
         partial(_semantic_build_master_feature_create_plan, hass, _semantic_ctx),
         schema=BUILD_MASTER_FEATURE_CREATE_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_CONTROL_MASTER_LIGHT,
         partial(handle_control_master_light, hass),
         schema=CONTROL_MASTER_LIGHT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_NATIVE_DISCOVERY_PREVIEW,
         partial(_native_build_native_discovery_preview, hass, _native_ctx),
         schema=BUILD_NATIVE_DISCOVERY_PREVIEW_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_NATIVE_READINESS_REPORT,
         partial(_native_build_native_readiness_report, hass, _native_ctx),
         schema=BUILD_NATIVE_READINESS_REPORT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_NATIVE_DIRECTIVE_PLAN,
         partial(_native_build_native_directive_plan, hass, _native_ctx),
         schema=BUILD_NATIVE_DIRECTIVE_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_NATIVE_HANDLER_FIXTURES,
         partial(_native_build_native_handler_fixtures, hass, _native_ctx),
         schema=BUILD_NATIVE_HANDLER_FIXTURES_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_NATIVE_DISPATCH_DRY_RUN,
         partial(_native_build_native_dispatch_dry_run, hass, _native_ctx),
         schema=BUILD_NATIVE_DISPATCH_DRY_RUN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_NATIVE_STATE_REPORT_PREVIEW,
         partial(_native_build_native_state_report_preview, hass, _native_ctx),
         schema=BUILD_NATIVE_STATE_REPORT_PREVIEW_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_AUDIT_ALEXA_TO_HA,
         partial(_rooms_audit_alexa_to_ha, hass, _rooms_ctx),
         schema=AUDIT_ALEXA_TO_HA_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_ROOM_SYNC_PLAN,
         partial(_rooms_build_room_sync_plan, hass, _rooms_ctx),
         schema=BUILD_ROOM_SYNC_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_REPAIR_PLAN,
         partial(_repair_build_repair_plan, hass, _repair_ctx),
         schema=BUILD_REPAIR_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_APPLY_REPAIR_PLAN,
         apply_repair_plan,
         schema=APPLY_REPAIR_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_AUTOFIX_PLAN,
         partial(_planning_build_autofix_plan, hass, _planning_ctx),
         schema=BUILD_AUTOFIX_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_APPLY_AUTOFIX_PLAN,
         apply_autofix_plan,
         schema=APPLY_AUTOFIX_PLAN_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_ROLLBACK_APPLY_REPORT,
         rollback_apply_report,
         schema=ROLLBACK_APPLY_REPORT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_RENAME_ENDPOINT,
         rename_endpoint,
         schema=RENAME_ENDPOINT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_RENAME_GROUP,
         rename_group,
         schema=RENAME_GROUP_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_DELETE_GROUP,
         delete_group,
         schema=DELETE_GROUP_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_ADD_ENDPOINT_TO_GROUP,
         add_endpoint_to_group,
         schema=ADD_ENDPOINT_TO_GROUP_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_REMOVE_ENDPOINT_FROM_GROUP,
         remove_endpoint_from_group,
         schema=REMOVE_ENDPOINT_FROM_GROUP_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_DELETE_ENDPOINT,
         delete_endpoint,
         schema=DELETE_ENDPOINT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_SYNC_ROOMS_FROM_HA_AREAS,
         sync_rooms_from_ha_areas,
         schema=SYNC_ROOMS_FROM_HA_AREAS_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_SUGGEST_HA_AREAS_FROM_ALEXA,
         partial(_rooms_suggest_ha_areas_from_alexa, hass, _rooms_ctx),
         schema=SUGGEST_HA_AREAS_FROM_ALEXA_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_APPLY_HA_AREA_SUGGESTIONS,
         apply_ha_area_suggestions,
         schema=APPLY_HA_AREA_SUGGESTIONS_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_VOICE_SURFACE_REPORT,
         partial(_voice_build_voice_surface_report, hass, _voice_ctx),
         schema=BUILD_VOICE_SURFACE_REPORT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_VOICE_COMMAND_REPORT,
         partial(_voice_build_voice_command_report, hass, _voice_ctx),
         schema=BUILD_VOICE_COMMAND_REPORT_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_HOMELESS_TRIAGE,
         partial(_reports_build_homeless_triage, hass, _reports_ctx),
         schema=BUILD_HOMELESS_TRIAGE_SCHEMA,
     )
-    hass.services.async_register(
-        DOMAIN,
+    register_admin_service(
         SERVICE_BUILD_RENAME_ADVISOR,
         partial(_reports_build_rename_advisor, hass, _reports_ctx),
         schema=BUILD_RENAME_ADVISOR_SCHEMA,

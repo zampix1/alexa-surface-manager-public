@@ -129,13 +129,16 @@ class GuidedPanelBehaviour(unittest.TestCase):
 
     def test_selected_object_shows_effect_and_requires_observed_preview(self):
         result = self.run_js("""
+          for (const [key, report] of Object.entries(fixture.fresh.reports)) {
+            report.revision="a".repeat(64); report.file=key+".json";
+          }
           state.data=fixture.fresh; buildRows(); buildPlanRows();
           state.guidedSelection=buildGuidedItems(state,state.data)[0].id;
           renderGuidedWorklist();
           let nodes=flatten(elements.get('overview-recs'));
           const before=nodes.find(el=>el.tagName==='button'&&el.textContent.startsWith('4 ·'));
           const text=nodes.map(el=>el.textContent).join(' ');
-          const calls=[]; runAction=async(...args)=>{calls.push(args);return {operation_ok:true};};
+          const calls=[]; runAction=async(...args)=>{calls.push(args);return {operation_ok:true,observed:true,outcome:"preview",preview_token:"test"};};
           await nodes.find(el=>el.tagName==='button'&&el.textContent.startsWith('Vedi anteprima')).events.click();
           nodes=flatten(elements.get('overview-recs'));
           const after=nodes.find(el=>el.tagName==='button'&&el.textContent.startsWith('4 ·'));
@@ -146,7 +149,7 @@ class GuidedPanelBehaviour(unittest.TestCase):
         self.assertIn("Stanza test", result["text"])
         self.assertIn("Aggiungerebbe", result["text"])
         self.assertEqual(result["calls"][0][0], "add_endpoint_to_group")
-        self.assertEqual(len(result["calls"][0]), 2)  # no execute/confirm options
+        self.assertEqual(set(result["calls"][0][2]), {"planKey"})  # no execute/confirm options
 
     def test_missing_ha_entity_blocks_preview_even_with_a_plan(self):
         result = self.run_js("""
@@ -172,7 +175,7 @@ class GuidedPanelBehaviour(unittest.TestCase):
     def test_http_ok_without_report_change_is_not_functional_success(self):
         result = self.run_js("""
           state.data=fixture.fresh; authFetch=async()=>({ok:true});readJson=async()=>({ok:true});loadData=async()=>{};
-          const result=await runAction('start_discovery');
+          const result=await runAction('start_discovery',{skill_id:'fixture'});
           process.stdout.write(JSON.stringify({result,text:elements.get('status').textContent}));
         """)
         self.assertIsNone(result["result"]["operation_ok"])
@@ -255,10 +258,10 @@ class GuidedPanelBehaviour(unittest.TestCase):
 
     def test_membership_errors_counter_is_a_failed_attempt_even_with_applied_rows(self):
         result = self.run_js("""
-          const report={available:true,generated_at:'2026-10-20T12:00:00Z',observation:{execute:true},counts:{applied:1,failed:0,errors:1,skipped:1},data:{rows:[]}};
+          const report={available:true,file:'sync.json',generated_at:'2026-10-20T12:00:00Z',observation:{execute:true},counts:{applied:1,failed:0,errors:1,skipped:1},data:{rows:[]}};
           const after={reports:{sync_rooms_from_ha_areas:report}};
           const evidence=functionalEvidence(after,'sync_rooms_from_ha_areas',now);
-          state.data=fixture.missing; authFetch=async()=>({ok:true}); readJson=async()=>({ok:true}); loadData=async()=>{state.data=after;};
+          state.data=fixture.missing; authFetch=async()=>({ok:true}); readJson=async()=>({ok:true,report_file:'sync.json'}); loadData=async()=>{state.data=after;};
           const result=await runAction('sync_rooms_from_ha_areas',{}, {execute:true,confirmExecute:'EXECUTE'});
           process.stdout.write(JSON.stringify({evidence,result,text:elements.get('status').textContent}));
         """)
@@ -333,24 +336,144 @@ class GuidedPanelBehaviour(unittest.TestCase):
 
     def test_http_ok_with_new_failed_report_is_failed(self):
         result = self.run_js("""
-          state.data=fixture.missing; authFetch=async()=>({ok:true});readJson=async()=>({ok:true});loadData=async()=>{state.data=fixture.failure;};
-          const result=await runAction('start_discovery');
+          state.data=fixture.missing; authFetch=async()=>({ok:true});
+          readJson=async()=>({ok:true,report_file:fixture.failure.reports.start_discovery.file});
+          loadData=async()=>{state.data=fixture.failure;};
+          const result=await runAction('start_discovery',{skill_id:'fixture'});
           process.stdout.write(JSON.stringify({result,text:elements.get('status').textContent}));
         """)
         self.assertFalse(result["result"]["operation_ok"])
         self.assertIn("Ultimo tentativo fallito", result["text"])
 
 
+    def test_discovery_open_form_without_submission_and_validate_real_report(self):
+        result = self.run_js("""
+          state.data = fixture.missing;
+          let requests=0, focus=0, after=null;
+          setView = view => state.view=view;
+          document.getElementById('discovery-skill-id').focus = () => ++focus;
+          authFetch=async()=>{++requests;return {ok:true};};
+          readJson=async()=>({ok:true,report_file:'discovery-'+requests+'.json'});
+          loadData=async()=>{state.data={reports:{start_discovery:{
+            available:true,file:'discovery-'+requests+'.json',generated_at:'2026-10-20T12:00:00Z',
+            observation:{execute:false,ok:false,...after}
+          }}};};
+          const entry=toolCatalog.find(row=>row.service==='start_discovery');
+          await flatten(toolCardEl(entry)).find(el=>el.tagName==='button').events.click();
+          await runAction('start_discovery',servicePayloadFor('start_discovery'));
+          const form = {requests,focus,view:state.view};
+          after={status:'BLOCKED',reason:'missing_skill_id'};
+          const blocked=await runAction('start_discovery',{skill_id:'fixture'});
+          const evidence=functionalEvidence(state.data,'start_discovery',now);
+          after={status:'DRY_RUN'};
+          const preview=await runAction('start_discovery',{skill_id:'fixture'});
+          process.stdout.write(JSON.stringify({form,blocked,evidence,preview,requests}));
+        """)
+        self.assertEqual(result["form"], {"requests": 0, "focus": 2, "view": "tools"})
+        self.assertFalse(result["blocked"]["operation_ok"])
+        self.assertEqual(result["blocked"]["outcome"], "blocked")
+        self.assertIn("Skill ID", result["blocked"]["message"])
+        self.assertEqual(result["evidence"]["kind"], "blocked")
+        self.assertIn("Skill ID", result["evidence"]["detail"])
+        self.assertTrue(result["preview"]["operation_ok"])
+        self.assertEqual(result["preview"]["outcome"], "preview")
+        self.assertEqual(result["requests"], 2)
+
+    def test_confirmation_requires_correlated_report_and_matching_operation(self):
+        result = self.run_js("""
+          let sent;
+          authFetch=async(url,request)=>{sent=JSON.parse(request.body);return {ok:true};};
+          const test=async(execute,obs,rows,changes={})=>{
+            state.data=fixture.missing;
+            readJson=async()=>({ok:true,report_file:'result.json',report_revision:'revision1',preview_token:'abc',...changes});
+            loadData=async()=>{state.data={reports:{rename_endpoint:{
+              available:true,file:'result.json',revision:'revision1',observation:obs,data:{rows}
+            }}};};
+            const result=await runAction('rename_endpoint',{}, {execute,planKey:{name:'example'},previewToken:execute?'abc':''});
+            return {...result,sent};
+          };
+          const dry={execute:false,matched:1}, live={execute:true,matched:1};
+          const valid=[{status:'DRY_RUN',ok:false,errors:[]}], executed=[{status:200,ok:true,errors:[]}];
+          process.stdout.write(JSON.stringify({
+            preview:await test(false,dry,valid), applied:await test(true,live,executed),
+            absent:await test(false,dry,valid,{report_file:''}),
+            other:await test(false,dry,valid,{report_file:'other.json'}),
+            overwritten:await test(false,dry,valid,{report_revision:'changed'}),
+            wrongMode:await test(true,dry,valid), unexpectedExecution:await test(false,live,executed),
+            empty:await test(false,dry,[]), multiple:await test(false,dry,[...valid,...valid]),
+            malformed:await test(false,dry,[{}]), failed:await test(true,live,[{status:200,ok:false}]),
+            nestedError:await test(true,live,[{status:200,ok:true,errors:['example']}]),
+            conflict:await test(true,live,[{status:500,ok:true}]),
+            skipped:await test(false,dry,[{status:'SKIPPED',ok:false}]),
+            blocked:await test(false,dry,[{status:'BLOCKED',ok:false}])
+          }));
+        """)
+        for key in ("preview", "applied"):
+            self.assertTrue(result[key]["observed"])
+            self.assertTrue(result[key]["operation_ok"])
+            self.assertEqual(result[key]["sent"]["plan_key"], {"name": "example"})
+        self.assertEqual(result["applied"]["sent"]["preview_token"], result["preview"]["preview_token"])
+        for key in ("absent", "other", "overwritten"):
+            self.assertFalse(result[key]["observed"])
+        for key in result.keys() - {"preview", "applied"}:
+            self.assertIsNot(result[key]["operation_ok"], True, key)
+        self.assertEqual(result["blocked"]["outcome"], "blocked")
+        self.assertEqual(result["skipped"]["outcome"], "skipped")
+
+    def test_partial_optional_and_skipped_workflow_results_are_not_successes(self):
+        result = self.run_js("""
+          const outcome=(observation={},counts={},data={})=>reportOutcome({available:true,observation,counts,data});
+          const report={available:true,observation:{status:'partial'},counts:{steps:3,completed:1,ok:1,skipped:1,
+            optional_unavailable:1,blocked:0,errors:0},data:{results:[{status:'OK'},{status:'SKIPPED'},{status:'OPTIONAL_UNAVAILABLE'}]}};
+          process.stdout.write(JSON.stringify({
+            workflow: reportOutcome(report,'run_voice_ready_check'), summary:workflowSummary(report),
+            optional:outcome({}, {}, {complete:false,optional_unavailable_sources:['audit_alexa_yaml']}),
+            skipped:outcome({}, {skipped:1}), blocked:outcome({}, {blocked:1}),
+            mixed:outcome({}, {}, {results:[{status:'DRY_RUN'},{status:'SKIPPED'}]}),
+            failure:reportHasFailure({available:true,observation:{execute:false,status:'BLOCKED'}}),
+            nested:outcome({execute:false},{},{rows:[{operations:[{status:'ERROR'}]}]})
+          }));
+        """)
+        self.assertEqual(result["workflow"], "partial")
+        self.assertIn("Servizi terminati 1/3", result["summary"])
+        self.assertIn("facoltativi non disponibili 1", result["summary"])
+        self.assertEqual(result["optional"], "unavailable")
+        self.assertEqual(result["skipped"], "skipped")
+        self.assertEqual(result["blocked"], "blocked")
+        self.assertEqual(result["mixed"], "partial")
+        self.assertTrue(result["failure"])
+        self.assertEqual(result["nested"], "failed")
+
+    def test_selected_diff_requires_complete_report(self):
+        result = self.run_js("""
+          document.getElementById('history-diff-before').value='before.json';
+          document.getElementById('history-diff-after').value='after.json';
+          const values=[];
+          for (const [outcome,operation_ok] of [['unknown',null],['skipped',false],['complete',true]]) {
+            runAction=async()=>({ok:true,operation_ok,outcome,message:outcome});
+            await runSelectedInventoryDiff();
+            const node=elements.get('history-diff-status');
+            values.push([node.textContent,node.className]);
+          }
+          process.stdout.write(JSON.stringify(values));
+        """)
+        self.assertEqual(result, [["unknown", "status bad"], ["skipped", "status bad"],
+                                  ["Confronto generato", "status ok"]])
+
+
 class PanelObservationMetadata(unittest.TestCase):
     def test_panel_preserves_observation_without_exporting_response_bodies(self):
         source = ast.parse((PKG / "panel.py").read_text(encoding="utf-8"))
         functions = [node for node in source.body if isinstance(node, ast.FunctionDef) and node.name in {"_load_panel_data", "_latest_report", "_read_json", "_limit_section"}]
-        ns = {"Path": Path, "Any": object, "json": json, "MAX_PANEL_ROWS": 250, "PANEL_REPORTS": {"start_discovery": ()}, "_report_history": lambda *_: []}
+        ns = {"Path": Path, "Any": object, "json": json, "MAX_PANEL_ROWS": 250,
+              "PANEL_REPORTS": {"start_discovery": ()}, "_report_history": lambda *_: [],
+              "revision": lambda _: "test", "SERVICE_EXPORT_REPORT": "export_report"}
         exec(compile(ast.Module(body=functions, type_ignores=[]), "panel-observation", "exec"), ns)
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "start_discovery_20261020_120000.json").write_text(json.dumps({"status": "failed", "execute": True, "ok": False, "errors": ["synthetic failure"], "response_body": "do not export"}), encoding="utf-8")
             report = ns["_load_panel_data"](Path(tmp), {})["reports"]["start_discovery"]
-        self.assertEqual(report["observation"], {"status": "failed", "execute": True, "dry_run": None, "ok": False, "has_errors": True})
+        self.assertEqual(report["observation"], {"status": "failed", "execute": True, "dry_run": None,
+                         "ok": False, "has_errors": True, "reason": "", "matched": None})
         self.assertNotIn("response_body", json.dumps(report))
 
     def test_header_does_not_cover_scrolled_content(self):

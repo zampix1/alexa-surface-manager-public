@@ -62,7 +62,13 @@ class OverviewStructure(unittest.TestCase):
         block = self.js[start:end]
         self.assertIn("guidedActionAvailability(row, state.data)", block)
         self.assertIn("row.executeAllowed", block)
-        self.assertIn('setView("actions")', block)
+        self.assertIn("openQueueReview()", block)
+        review = self.js.split("function openQueueReview()", 1)[1].split("function cell(", 1)[0]
+        self.assertIn('setView("actions")', review)
+        for marker in ("detail-plans", "execute-controls", "queue-confirm"):
+            self.assertIn(marker, review)
+        self.assertNotIn("selectedActions.clear", block)
+        self.assertNotIn("runQueuedActions", review)
         self.assertNotIn("execute: true", block)
         self.assertNotIn("confirm_execute", block)
 
@@ -105,7 +111,8 @@ class OverviewDerivationBehaviour(unittest.TestCase):
         # compatibility path; include that real helper in this isolated block.
         start = self.js.index("function canonicalAttention(")
         end = self.js.index("function renderOverview()")
-        block = self.js[start:end]
+        constants = self.js[self.js.index("const executableServices = "):self.js.index("const RESOLVE_GROUP_LIMIT")]
+        block = constants + self.js[start:end]
         stub = (
             "const document={getElementById:()=>null,createElement:()=>({append(){},"
             "appendChild(){},addEventListener(){},replaceChildren(){},classList:{toggle(){}},"

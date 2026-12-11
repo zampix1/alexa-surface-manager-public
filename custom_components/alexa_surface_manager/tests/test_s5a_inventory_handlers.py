@@ -65,7 +65,7 @@ class S5AInventoryHandlerTest(unittest.TestCase):
             (fa.SERVICE_REFRESH_INVENTORY, inv_mod.refresh_inventory),
             (fa.SERVICE_CHECK_ALEXA_SESSION, inv_mod.check_alexa_session),
         ):
-            h = handlers[name]
+            h = handlers[name].__wrapped__
             self.assertIsInstance(h, functools.partial)
             self.assertIs(h.func, fn)
             self.assertIs(h.args[0], hass)

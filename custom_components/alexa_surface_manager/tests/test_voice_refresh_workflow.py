@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import copy
 from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,8 +17,9 @@ from alexa_surface_manager import service_handlers_voice as voice
 
 class VoiceRefreshWorkflowTest(unittest.TestCase):
     def run_workflow(self, fail_services=(), *, session_report=None, check_attention=False):
-        hass, client, _config, keep = _make()
+        hass, client, config, keep = _make()
         self.addCleanup(keep["_tmp"].cleanup)
+        Path(config, "alexa.yaml").write_text("entity_config: {}\n", encoding="utf-8")
         fa._async_register_services(hass)
         calls = []
         writes = []
@@ -65,7 +69,7 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
         self.assertEqual(report["counts"]["steps"], len(report["results"]))
         self.assertEqual(
             report["counts"]["steps"],
-            report["counts"]["ok"] + report["counts"]["errors"],
+            sum(report["counts"][key] for key in ("ok", "errors", "blocked", "skipped", "optional_unavailable")),
         )
         self.assertEqual(
             report["counts"]["skipped"],
@@ -102,7 +106,8 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
                 "sync_rooms_from_ha_areas", "prune_reports", "rollback_apply_report",
             })
         self.assertEqual(report["status"], "ok")
-        self.assertEqual(report["counts"], {"steps": 35, "ok": 35, "errors": 0, "skipped": 0})
+        self.assertEqual(report["counts"], {"steps": 35, "ok": 35, "errors": 0, "skipped": 0,
+                                            "optional_unavailable": 0, "blocked": 0, "completed": 35})
 
     def test_sources_precede_derived_reports_and_summaries(self):
         calls, _report = self.run_workflow()
@@ -140,7 +145,9 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
         self.assertNotIn("build_voice_ready_report", dispatched)
         self.assertNotIn("build_attention_report", dispatched)
         self.assertEqual(report["status"], "error")
-        self.assertEqual(report["counts"], {"steps": 35, "ok": 31, "errors": 4, "skipped": 3})
+        self.assertEqual(report["legacy_counts"], {"steps": 35, "ok": 31, "errors": 4, "skipped": 3})
+        self.assertEqual(report["counts"], {"steps": 35, "ok": 31, "errors": 1, "skipped": 3,
+                                            "optional_unavailable": 0, "blocked": 0, "completed": 31})
 
     def test_failed_sources_block_each_saved_report_dependency_chain(self):
         cases = [
@@ -179,7 +186,7 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
                 self.assertEqual(results[failed]["status"], "ERROR")
                 for service in blocked:
                     self.assertNotIn(service, dispatched)
-                    self.assertEqual(results[service]["status"], "ERROR")
+                    self.assertEqual(results[service]["status"], "SKIPPED")
                     self.assertTrue(results[service]["blocked_by"])
                 self.assertIn(independent, dispatched)
                 self.assertNotIn("build_voice_ready_report", dispatched)
@@ -205,7 +212,8 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
         self.assertIn("refresh_inventory", dispatched)
         self.assertIn("audit_alexa_to_ha", dispatched)
         self.assertIn("build_voice_command_report", dispatched)
-        self.assertEqual(report["counts"]["errors"], 3)
+        self.assertEqual(report["counts"]["errors"], 1)
+        self.assertEqual(report["legacy_counts"]["errors"], 3)
         self.assertEqual(report["counts"]["skipped"], 2)
         self.assertEqual(report["status"], "error")
 
@@ -219,7 +227,8 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
         self.assertEqual(result["status"], "ERROR")
         self.assertEqual(result["failure_kind"], "report_error")
         self.assertNotIn("blocked_by", result)
-        self.assertEqual(report["counts"], {"steps": 35, "ok": 34, "errors": 1, "skipped": 0})
+        self.assertEqual(report["counts"], {"steps": 35, "ok": 34, "errors": 1, "skipped": 0,
+                                            "optional_unavailable": 0, "blocked": 0, "completed": 35})
         self.assertEqual(report["status"], "error")
 
     def test_attention_sees_current_run_and_context_is_reset_even_on_failure(self):
@@ -235,8 +244,8 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
             get_client=lambda _: client,
             output_dir=lambda _hass, call: call.data["output_dir"],
             voice_ready_sources=(),
-            build_voice_ready_report=lambda _: {},
-            build_attention_report=lambda sources: captured.append(sources) or {"counts": {}},
+            build_voice_ready_report=lambda _, **kwargs: {},
+            build_attention_report=lambda sources, **kwargs: captured.append(sources) or {"counts": {}},
             voice_surface_report=lambda *_a, **_k: {},
             voice_command_report=lambda *_a, **_k: {},
         )
@@ -288,6 +297,130 @@ class VoiceRefreshWorkflowTest(unittest.TestCase):
                     asyncio.run(hass.services.handlers[fa.SERVICE_RUN_VOICE_READY_CHECK](FakeCall({})))
                 self.assertEqual(scope_events, ["enter", "exit"])
                 self.assertIsNone(voice._current_workflow.get())
+
+
+class OptionalSkillWorkflowTest(unittest.TestCase):
+    """Run the registered services and real JSON writer in an isolated HA stub."""
+
+    def setUp(self):
+        hass, client, config, keep = _make()
+        self.addCleanup(keep["_tmp"].cleanup)
+        self.config = Path(config)
+        self.reports = self.config / "audit_reports"
+        self.reports.mkdir()
+        self.data = hass.data[fa.DOMAIN]
+        self.client = client
+        self.calls = []
+        hass.states = SimpleNamespace(get=lambda _: None, async_all=lambda: [], async_entity_ids=lambda: [])
+        hass._area_registry = SimpleNamespace(areas={}, async_list_areas=lambda: [], async_get_area=lambda _: None)
+        hass._entity_registry = SimpleNamespace(entities={}, async_get=lambda _: None)
+        hass._device_registry = SimpleNamespace(devices={}, async_get=lambda _: None)
+        client.inventory.update({
+            "generated_at": datetime.now().isoformat(),
+            "query_status": {"endpoints": "ok", "device_groups": "ok"},
+            "device_groups_complete": True, "errors": [], "counts": {}, "device_groups": [],
+        })
+
+        async def session():
+            return {"ok": True, "status": "ok", "generated_at": datetime.now().isoformat(), "counts": {}}
+
+        async def forbid_network(*args, **kwargs):
+            raise AssertionError("Unexpected cloud request")
+
+        client.async_check_session = session
+        client._async_login = client._async_gql = forbid_network
+        client.async_write_report = fa.AlexaCloudClient.async_write_report.__get__(client)
+        handlers = {}
+
+        def register(domain, name, handler, schema=None):
+            handlers[name] = (handler, schema)
+
+        async def dispatch(domain, service, data, *, blocking):
+            self.assertEqual(domain, fa.DOMAIN)
+            self.assertTrue(blocking)
+            self.calls.append(service)
+            handler, schema = handlers[service]
+            call = FakeCall(schema(data))
+            self.assertFalse(call.data.get("execute") or call.data.get("confirm"))
+            call.domain, call.service = domain, service
+            await handler(call)
+
+        hass.services.async_register = register
+        hass.services.async_call = dispatch
+        fa._async_register_services(hass)
+        self.dispatch = dispatch
+
+    def run_service(self, service="run_voice_ready_check"):
+        asyncio.run(self.dispatch(fa.DOMAIN, service, {"output_dir": "audit_reports"}, blocking=True))
+        self.assertIsNone(voice._current_workflow.get())
+        self.assertFalse(self.client.membership_calls or self.client.deleted_endpoints or self.client.deleted_groups)
+        return self.data["last_run_voice_ready_check"]
+
+    def test_missing_yaml_preserves_core_and_does_not_open_stale_optional_sources(self):
+        for service in voice._YAML_STEPS | {"run_voice_ready_check"}:
+            (self.reports / f"{service}_old.json").write_text("invalid old JSON", encoding="utf-8")
+        report = self.run_service()
+        self.assertEqual(report["status"], "partial", report["results"])
+        self.assertEqual(report["counts"], {"steps": 35, "completed": 22, "ok": 21, "skipped": 1,
+                                            "optional_unavailable": 13, "errors": 0, "blocked": 0})
+        self.assertIn("last_rooms", self.data)
+        self.assertIn("last_inventory", self.data)
+        self.assertTrue(voice._YAML_STEPS.isdisjoint(self.calls))
+        self.assertFalse((self.config / "alexa.yaml").exists())
+        rows = {row["service"]: row for row in report["results"]}
+        self.assertEqual(rows["diff_inventory"]["reason"], "not_enough_inventory_reports")
+        for key in voice._YAML_STEPS:
+            self.assertEqual(rows[key]["status"], "OPTIONAL_UNAVAILABLE")
+            self.assertEqual(rows[key]["reason"], "alexa_yaml_missing")
+        for key in ("last_voice_ready_report", "last_attention_report"):
+            summary = self.data[key]
+            self.assertFalse(summary["complete"])
+            self.assertEqual(summary["counts"]["critical"], 0)
+            self.assertEqual(summary["missing_sources"], [])
+            self.assertEqual(set(summary["optional_unavailable_sources"]), voice._YAML_STEPS)
+        # Also validate independent summary regeneration after a workflow.
+        self.run_service("build_voice_ready_report")
+        self.run_service("build_attention_report")
+        self.assertEqual(self.data["last_attention_report"]["counts"]["critical"], 0)
+
+    def test_minimal_yaml_native_blocks_are_distinct_from_failed_services(self):
+        (self.config / "alexa.yaml").write_text("entity_config: {}\n", encoding="utf-8")
+        self.run_service()
+        report = self.run_service()
+        self.assertEqual(report["status"], "partial", report["results"])
+        blocked = {row["service"] for row in report["results"] if row["status"] == "BLOCKED"}
+        self.assertEqual(blocked, {"build_native_state_report_preview", "build_native_readiness_report",
+                                   "build_native_directive_plan"})
+        self.assertEqual(report["counts"], {"steps": 35, "completed": 35, "ok": 32, "skipped": 0,
+                                            "optional_unavailable": 0, "errors": 0, "blocked": 3})
+        self.assertEqual(report["legacy_counts"]["ok"], 35)
+        model = self.data["last_semantic_device_model"]
+        self.assertEqual(model["read_errors"], [])
+        self.assertEqual(model["missing_optional_files"], ["scripts.yaml", "packages/matter_shelly_master_lights.yaml"])
+        self.assertEqual(self.data["last_attention_report"]["counts"]["critical"], 0)
+        self.assertFalse(self.data["last_attention_report"]["complete"])
+
+    def test_existing_malformed_scripts_still_reach_attention(self):
+        (self.config / "alexa.yaml").write_text("entity_config: {}\n", encoding="utf-8")
+        (self.config / "scripts.yaml").write_text("[]\n", encoding="utf-8")
+        self.run_service()
+        model = self.data["last_semantic_device_model"]
+        self.assertEqual(len(model["read_errors"]), 1)
+        self.assertNotIn("scripts.yaml", model["missing_optional_files"])
+        self.assertEqual(self.data["last_attention_report"]["counts"]["critical"], 1)
+
+    def test_invalid_yaml_is_an_error_and_cannot_reuse_previous_plans(self):
+        for invalid in ("entity_config: [invalid", "[]", "false", "0"):
+            with self.subTest(invalid=invalid):
+                (self.config / "alexa.yaml").write_text(invalid, encoding="utf-8")
+                report = self.run_service()
+                self.assertEqual(report["status"], "error")
+                self.assertEqual(report["counts"]["errors"], 3)
+                self.assertEqual(report["counts"]["optional_unavailable"], 0)
+                self.assertEqual(report["legacy_counts"]["errors"], 15)
+                self.assertIn("last_rooms", self.data)
+                self.assertNotIn("build_alexa_yaml_plan", self.calls)
+                self.assertNotIn("build_voice_ready_report", self.calls)
 
 
 if __name__ == "__main__":

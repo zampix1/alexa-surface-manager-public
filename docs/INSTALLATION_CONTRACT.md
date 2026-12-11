@@ -38,7 +38,7 @@ YAML is ignored safely: platforms are not loaded twice and entry options win
 
 | Item | Role when present | When absent |
 |---|---|---|
-| `alexa.yaml` | Audited/edited by the YAML exposure workflow (AASKA/HAASKA-style Smart Home config). | Setup unaffected. YAML services fail with an explicit "Alexa YAML `<path>` does not exist" error. **Never created automatically.** The full analysis currently reports missing YAML steps and skips dependent summaries. Start with inventory and individual audits. |
+| `alexa.yaml` | Audited/edited by the YAML exposure workflow (AASKA/HAASKA-style Smart Home config). | Setup unaffected. YAML services fail with an explicit "Alexa YAML `<path>` does not exist" error. **Never created automatically.** The full analysis marks these steps `OPTIONAL_UNAVAILABLE` and still builds summaries. Invalid files are errors. Only explicit skill workflows need the file. |
 | HAASKA / AASKA skill | Its endpoints appear under the `Home Assistant` manufacturer filter in reports. | Nothing blocks; unrelated functionality unaffected (no code dependency). |
 | `<output_dir>/ignore.yaml` | Ignore policy consumed by audits. | Loaders report `exists: false`; created only by an explicit, confirmed `apply_policy` run. |
 | `<output_dir>/semantic_devices.yaml` | Semantic device policy. | Same as above (`apply_semantic_policy`). |

@@ -27,20 +27,16 @@ and [service matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-On Windows with Python 3.13 the candidate passed 824 checks with 8 skips
-(771 integration cases, 61 repository cases). Seven require non-distributed
+The phases 4–6 run on Windows with Python 3.13 passed 862 tests with 8 skips
+(809 integration cases and 61 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
 ## Before distribution
 
-1. Revalidate stored queue entries and execution permissions. Require an
-   observed, relevant preview and surface failed, blocked or uncertain outcomes.
-   Preserve safeguards for dependent room removals. Check direct HA service
-   permissions and reject ambiguous account selection.
-2. Keep the core workflow usable when skill-specific YAML is absent.
-   Correct navigation, operation labels, forms and confirmation guidance.
-   Add a regression for each reproduced issue before marking it closed.
+1. Recheck the new admin, account, plan, report and preview checks on
+   isolated HA. Simulations include expired tickets and changed cloud IDs.
+2. Finish navigation, dashboard, composite lights and both guides.
 3. Validate a clean installation on a second HA instance (P0-1). Check
    missing and authenticated Alexa Media Player, configuration, the panel,
    service registration, basic reports, reload and removal. Start with one

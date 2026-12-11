@@ -1207,6 +1207,13 @@ rename_endpoint:
       default: false
       selector:
         boolean:
+    output_dir:
+      name: Output directory
+      description: Optional directory below /config for JSON reports. Leave blank for the configured location.
+      advanced: true
+      example: alexa_surface_manager
+      selector:
+        text:
 
 rename_group:
   name: Rename group
@@ -1322,6 +1329,13 @@ add_endpoint_to_group:
       default: false
       selector:
         boolean:
+    output_dir:
+      name: Output directory
+      description: Optional directory below /config for JSON reports. Leave blank for the configured location.
+      advanced: true
+      example: alexa_surface_manager
+      selector:
+        text:
 
 remove_endpoint_from_group:
   name: Remove endpoint from group
@@ -1362,6 +1376,13 @@ remove_endpoint_from_group:
       default: false
       selector:
         boolean:
+    output_dir:
+      name: Output directory
+      description: Optional directory below /config for JSON reports. Leave blank for the configured location.
+      advanced: true
+      example: alexa_surface_manager
+      selector:
+        text:
 
 delete_endpoint:
   name: Delete endpoint
@@ -1404,10 +1425,17 @@ delete_endpoint:
       default: false
       selector:
         boolean:
+    output_dir:
+      name: Output directory
+      description: Optional directory below /config for JSON reports. Leave blank for the configured location.
+      advanced: true
+      example: alexa_surface_manager
+      selector:
+        text:
 
 sync_rooms_from_ha_areas:
   name: Sync rooms from HA areas
-  description: Compare HA entity/device areas with Alexa rooms and optionally add/remove room memberships. Dry-run by default.
+  description: Compare HA areas with Alexa rooms and optionally change memberships. This action does not apply exclusion policies. Review a dry run first.
   fields:
     domains:
       name: Domains

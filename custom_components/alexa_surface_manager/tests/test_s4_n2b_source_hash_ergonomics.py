@@ -115,7 +115,9 @@ class FakeClient(fa.AlexaCloudClient):
 
 
 class FakeCall:
-    def __init__(self, data): self.data = data
+    def __init__(self, data):
+        self.data = data
+        self.context = types.SimpleNamespace(user_id=None)
 
 
 class ApplyYamlPlanErgonomicsTest(unittest.TestCase):

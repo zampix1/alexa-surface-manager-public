@@ -32,9 +32,15 @@ before sharing. Provide a minimal synthetic example whenever possible.
 
 - Restrict access to trusted Home Assistant administrators. Public exposure
   of the API or integration panel is unsupported.
-- The panel and its HTTP endpoints check administrator privileges. Equivalent
-  checks for direct service calls remain to be verified. Treat any unexpected
-  access to account data or changes as a security report.
+- The HTTP views and user-initiated service calls require an administrator.
+  The service guard checks for an active account. Home Assistant contexts
+  with no user ID are trusted internal calls, including automated tasks.
+  Missing contexts are rejected. Limit who can edit automations and scripts.
+- A panel write requires an unambiguous account, a current proposal no older
+  than 24 hours and a single-use preview valid for five minutes. It binds the
+  user, client, account, plan revision, action and cloud target. The browser
+  persists selection references only. Reloading discards preview credentials.
+  Direct services keep their own confirmation rules and bypass the UI queue.
 - Review proposed changes first. Direct calls such as renaming a device
   use `execute: true` alone. Other actions, including deletion, require
   `confirm: true` as well. The panel requires `EXECUTE` for execution.

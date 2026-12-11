@@ -150,8 +150,8 @@ class ResolveEvidence(unittest.TestCase):
     def test_recalculation_success_does_not_claim_discovery_success_or_service_failure(self):
         result = self.run_js("""
           state.data={reports:{build_post_discovery_drift:{available:true,path:'/old.json'}}};
-          authFetch=async()=>({ok:true});readJson=async()=>({ok:true});
-          loadData=async()=>{state.data={reports:{build_post_discovery_drift:{available:true,path:'/new.json',
+          authFetch=async()=>({ok:true});readJson=async()=>({ok:true,report_file:'new.json'});
+          loadData=async()=>{state.data={reports:{build_post_discovery_drift:{available:true,file:'new.json',path:'/new.json',
             observation:{status:'critical',has_errors:false},counts:{discovery_failed:1}}}};};
           const result=await runAction('build_post_discovery_drift',{});
           process.stdout.write(JSON.stringify({result,message:elements.get('status').textContent,cls:elements.get('status').className}));

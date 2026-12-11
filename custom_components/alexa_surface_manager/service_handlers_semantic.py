@@ -14,7 +14,7 @@ from typing import Any, Callable
 
 from homeassistant.core import HomeAssistant, ServiceCall
 
-from .report_helpers import _config_child_path, _read_json_path
+from .report_helpers import _config_child_path, _missing_optional_file, _read_json_path
 from .policy_paths import resolve_policy_path
 from .const import (
     DOMAIN,
@@ -69,9 +69,10 @@ async def build_semantic_device_model(hass: HomeAssistant, ctx: SemanticHandlerC
     ]
 
     def read_semantic_sources() -> tuple[
-        str, str, str, bool, dict[str, Any], dict[str, Any], dict[str, Any], list[tuple[str, dict[str, Any]]], list[str],
+        str, str, str, bool, dict[str, Any], dict[str, Any], dict[str, Any], list[tuple[str, dict[str, Any]]], list[str], list[str],
     ]:
         read_errors: list[str] = []
+        missing_defaults: list[str] = []
         yaml_path = _config_child_path(
             config_path,
             call.data.get("yaml_path"),
@@ -86,9 +87,14 @@ async def build_semantic_device_model(hass: HomeAssistant, ctx: SemanticHandlerC
             default_name="scripts.yaml",
             label="Scripts YAML",
         )
-        scripts_payload, scripts_error = ctx.load_optional_yaml_mapping(scripts_path, label="Scripts YAML")
-        if scripts_error:
-            read_errors.append(scripts_error)
+        if (call.data.get("scripts_path", "scripts.yaml") == "scripts.yaml"
+                and _missing_optional_file(config_path / "scripts.yaml")):
+            scripts_payload = {}
+            missing_defaults.append("scripts.yaml")
+        else:
+            scripts_payload, scripts_error = ctx.load_optional_yaml_mapping(scripts_path, label="Scripts YAML")
+            if scripts_error:
+                read_errors.append(scripts_error)
 
         policy_path = _config_child_path(
             config_path,
@@ -111,6 +117,9 @@ async def build_semantic_device_model(hass: HomeAssistant, ctx: SemanticHandlerC
                 default_name="packages/matter_shelly_master_lights.yaml",
                 label="Semantic package YAML",
             )
+            if not call.data.get("package_paths") and _missing_optional_file(config_path / raw_path):
+                missing_defaults.append(raw_path)
+                continue
             package_payload, package_error = ctx.load_optional_yaml_mapping(package_path, label="Semantic package YAML")
             if package_error:
                 read_errors.append(package_error)
@@ -126,6 +135,7 @@ async def build_semantic_device_model(hass: HomeAssistant, ctx: SemanticHandlerC
             policy_payload,
             packages,
             read_errors,
+            missing_defaults,
         )
 
     (
@@ -138,6 +148,7 @@ async def build_semantic_device_model(hass: HomeAssistant, ctx: SemanticHandlerC
         policy_payload,
         package_payloads,
         read_errors,
+        missing_defaults,
     ) = await hass.async_add_executor_job(read_semantic_sources)
     report = {
         "generated_at": inventory["generated_at"],
@@ -146,6 +157,7 @@ async def build_semantic_device_model(hass: HomeAssistant, ctx: SemanticHandlerC
         "semantic_policy_path": semantic_policy_path,
         "semantic_policy_exists": semantic_policy_exists,
         "package_paths": [path for path, _payload in package_payloads],
+        "missing_optional_files": missing_defaults,
         **ctx.semantic_device_model_report(
             hass,
             inventory,

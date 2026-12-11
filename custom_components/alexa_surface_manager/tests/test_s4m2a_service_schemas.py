@@ -20,7 +20,8 @@ SCHEMAS = (ROOT / "service_schemas.py").read_text(encoding="utf-8")
 
 class ServiceSchemaExtractionTest(unittest.TestCase):
     def test_registration_uses_named_schemas(self):
-        self.assertEqual(INIT.count("hass.services.async_register("), 60)
+        self.assertEqual(INIT.count("hass.services.async_register("), 1)
+        self.assertEqual(INIT.count("    register_admin_service("), 60)
         self.assertEqual(len(re.findall(r"schema=[A-Z_]+_SCHEMA", INIT)), 60)
         self.assertNotIn("schema=vol.Schema", INIT)
 

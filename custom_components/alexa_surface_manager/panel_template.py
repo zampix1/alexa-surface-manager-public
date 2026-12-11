@@ -109,7 +109,7 @@ _MID = """  </style>
         <div class="command-group">
           <p class="command-group-title">Operazioni</p>
           <div class="toolbar">
-            <button data-service="start_discovery">Discovery dry-run</button>
+            <button data-service="start_discovery">Prepara una ricerca Alexa</button>
             <button data-service="prune_reports">Prune report dry-run</button>
             <button data-service="rollback_apply_report">Rollback dry-run</button>
             <button data-service="export_report" data-format="csv">Export CSV</button>
@@ -162,7 +162,7 @@ _MID = """  </style>
           <li><span class="risk-badge risk-dry">anteprima</span> <b>2. Genera proposta (anteprima)</b> — crea un report di anteprima senza applicare modifiche. <button data-service="apply_policy" class="step-link">Genera anteprima</button></li>
           <li><span class="risk-badge risk-ro">sola lettura</span> <b>3. Rivedi report</b> — controlla cosa cambierebbe. <a data-view="actions" class="step-link">Apri report</a></li>
           <li><span class="risk-badge risk-ro">sola lettura</span> <b>4. Copia/verifica hash</b> — copia <code class="hash-block">recommended_expected_source_hash</code> del report approvato.</li>
-          <li><span class="risk-badge risk-del">applica</span> <b>5. Esegui con conferma</b> — solo qui si scrive: incolla l'hash, digita EXECUTE, conferma. <a data-open-expert class="step-link">Vai alla coda</a></li>
+          <li><span class="risk-badge risk-del">applica</span> <b>5. Esegui con conferma</b> — solo qui si scrive: incolla l'hash, digita EXECUTE, conferma. <a data-open-queue class="step-link">Vai alla coda</a></li>
           <li><span class="risk-badge risk-ro">sola lettura</span> <b>6. Verifica risultato</b> — ricontrolla stato e sessione. <button data-service="check_alexa_session" class="step-link">Verifica</button></li>
         </ol>
         <div class="tutorial-warn">
@@ -185,7 +185,7 @@ _MID = """  </style>
         <div class="guide-step"><span class="risk-badge risk-dry">anteprima</span><div class="gnum">1 · Anteprima</div><p>Genera un report di anteprima senza applicare modifiche alla configurazione.</p><button data-service="apply_policy">Genera anteprima</button></div>
         <div class="guide-step"><div class="gnum">2 · Rivedi</div><p>Apri il report in "Modalità esperto" e controlla cosa cambierebbe.</p><button data-open-expert>Apri report</button></div>
         <div class="guide-step"><div class="gnum">3 · Copia hash</div><p>Copia il codice di verifica dal report approvato.<br><span class="muted-note">Non disponibile finché non esegui un'anteprima.</span></p><details class="tech-details"><summary>Dettagli tecnici</summary><p class="file">Campo del report: <code class="hash-block" id="guide-hash">recommended_expected_source_hash</code></p></details></div>
-        <div class="guide-step guide-exec"><span class="risk-badge risk-del">applica</span><div class="gnum">4 · Applica + conferma</div><p>Nella coda esperto: incolla l'hash, digita EXECUTE e conferma.</p><button class="danger" data-open-expert>Vai alla coda</button></div>
+        <div class="guide-step guide-exec"><span class="risk-badge risk-del">applica</span><div class="gnum">4 · Applica + conferma</div><p>Nella coda esperto: incolla l'hash, digita EXECUTE e conferma.</p><button class="danger" data-open-queue>Vai alla coda</button></div>
         <div class="guide-step"><span class="risk-badge risk-ro">sola lettura</span><div class="gnum">5 · Verifica</div><p>Controlla la sessione, poi rileggi inventario e appartenenze per verificare l’effetto della modifica.</p><button data-service="check_alexa_session">Controlla sessione</button></div>
       </div>
     </section>
@@ -206,7 +206,7 @@ _MID = """  </style>
       <div id="tool-cards" class="tool-groups"></div>
     </section>
     <section class="action-panel" data-views="tools all">
-      <h2>Discovery AASKA</h2>
+      <h2>Ricerca Alexa (AASKA)</h2>
       <div class="form-grid">
         <label class="field">
           Skill ID
@@ -315,7 +315,7 @@ _MID = """  </style>
         <details class="execute-controls" id="execute-controls">
           <summary>Apri i controlli di modifica</summary>
           <div class="toolbar">
-            <input id="queue-confirm" type="text" placeholder="EXECUTE" aria-label="Type EXECUTE to enable queue execution">
+            <input id="queue-confirm" type="text" placeholder="EXECUTE" aria-label="Scrivi EXECUTE per confermare la coda">
             <span class="badge-mode badge-execute">applica</span>
             <button class="danger" id="queue-execute">Applica le modifiche in coda</button>
           </div>

@@ -12,15 +12,13 @@ absolute ``output_dir`` must be rejected instead of writing outside ``/config``.
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parents[1]
+from isolated_client import load_client
 
 
 def _install_stub(name: str, **attrs: object) -> types.ModuleType:
@@ -48,13 +46,7 @@ def _load_client_module():
         "homeassistant.exceptions", HomeAssistantError=_StubHomeAssistantError
     )
 
-    spec = importlib.util.spec_from_file_location(
-        "alexa_surface_manager_client_test", ROOT / "client.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_client("alexa_surface_manager_client_test")
 
 
 class _FakeConfig:

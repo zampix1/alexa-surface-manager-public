@@ -265,6 +265,18 @@ class DiagnosticFindingsTest(unittest.TestCase):
         self.assertEqual(attention["rows"][0]["object"]["key"], "audit_alexa_yaml")
         self.assertEqual(attention["rows"][0]["action"]["service"], "run_voice_ready_check")
 
+    def test_dependent_skips_do_not_multiply_the_root_error(self):
+        result, sources = self.report({"check_alexa_session": {"status": "ok", "ok": True}})
+        sources["build_voice_ready_report"] = ("ready.json", result)
+        sources["run_voice_ready_check"] = ("runner.json", {"status": "error", "results": [
+            {"service": "audit_alexa_yaml", "status": "ERROR"},
+            {"service": "build_yaml_editor", "status": "SKIPPED", "blocked_by": ["audit_alexa_yaml"]},
+            {"service": "build_alexa_yaml_plan", "status": "ERROR", "blocked_by": ["audit_alexa_yaml"]},
+        ]})
+        attention = self.attention(sources)
+        self.assertEqual(attention["counts"]["critical"], 1)
+        self.assertEqual(attention["rows"][0]["object"]["key"], "audit_alexa_yaml")
+
     def test_timezone_offsets_representing_same_time_are_not_stale(self):
         result, _ = self.report({"audit_alexa_yaml": {"generated_at": "2026-01-02T13:00:00+01:00", "rows": []},
                                 "build_yaml_editor": {"generated_at": "2026-01-02T12:00:00Z", "rows": []}})

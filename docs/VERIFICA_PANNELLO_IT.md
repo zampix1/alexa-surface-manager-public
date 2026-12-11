@@ -1,12 +1,26 @@
 # Revisione del pannello prima della beta
 
-**Verifica dell’11 dicembre 2026.** Il candidato è adatto a verifiche
-isolate. Prima di proporre la beta ai tester occorre correggere la coda,
-gli esiti delle anteprime e l'avvio senza configurazione YAML facoltativa.
-Questa revisione descrive il comportamento attuale e le modifiche proposte.
-Le correzioni dell'interfaccia sono ancora da implementare.
+**Aggiornamento dell'11 dicembre 2026.** Le tabelle di seguito conservano le
+prove iniziali per permettere di riprodurre le regressioni. I risultati
+successivi si riferiscono a prove locali con dati sintetici.
 
-[Tabella dei 60 servizi](MATRICE_COMANDI_IT.md) · [Guida rapida](USO_QUOTIDIANO_IT.md)
+### Fasi 4–6
+
+- **Coda e permessi.** La selezione viene ricostruita dal piano. L'anteprima
+  dura cinque minuti e vale una sola volta per utente, account, destinatario
+  e versione del piano. Le prove coprono revoca, sostituzione del destinatario,
+  doppio invio, scadenza, piano vuoto e azioni non univoche. Il gestore
+  rifiuta i servizi richiesti da utenti privi di privilegi amministrativi.
+- **Esiti.** Il pannello confronta il nome e l'impronta del report scritto
+  dalla richiesta. La sola accettazione HTTP lascia l'esito incerto.
+  Un'aggiunta alla stanza deve risultare nell'inventario prima della
+  rimozione dipendente. La ricerca senza ID apre il modulo dedicato.
+- **Prerequisiti.** Nel primo avvio simulato senza YAML si osservano 21 passi
+  riusciti, un confronto saltato e 13 facoltativi assenti su 35. Con YAML
+  minimo e secondo inventario si osservano 32 riusciti e tre controlli
+  del bridge bloccati. Gli errori sono zero in entrambi i casi. `completed`
+  indica i gestori terminati, `ok` i controlli riusciti. I conteggi precedenti
+  sono disponibili in `legacy_counts`.
 
 ## Cosa è stato provato
 

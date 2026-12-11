@@ -2,6 +2,8 @@
 
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
+## Rilievo iniziale prima delle correzioni
+
 Incrocio tra catalogo JavaScript, pulsanti, richieste generate, permessi del
 pannello, schemi registrati e gestori Python in un ambiente simulato.
 
@@ -131,3 +133,24 @@ pannello, schemi registrati e gestori Python in un ambiente simulato.
 | Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
 |---|---:|---|---|---|
 | `control_master_light` · Interno | rifiutato | Escluso | Rifiuto | Riservato ai template. Accesso dal pannello respinto come previsto. |
+
+### Campi dei moduli HA
+
+Il controllo confronta i 60 schemi registrati con i campi di `services.yaml`. Riproduce inoltre il passaggio dal filtro del pannello allo schema e al gestore di `build_native_dispatch_dry_run`. Le prove usano report sintetici, senza invocare dispositivi o servizi cloud.
+
+| Servizio | Campo | Comportamento |
+|---|---|---|
+| `build_native_dispatch_dry_run` | `state_report_path` | Il modulo lo mostrava, il filtro del pannello lo scartava e lo schema lo rifiutava. Ora il percorso esplicito seleziona un report JSON di `build_native_state_report_preview` sotto la cartella di configurazione. Il file deve avere la struttura attesa. Se manca o è errato, l'operazione fallisce. Omettendo il campo si usa l'ultimo report disponibile nella cartella di output. In sua assenza la simulazione mantiene i segnaposto. |
+| `export_report` | `plan_path` | Alias di `report_path` per il report da esportare. |
+| `build_approved_policy_plan` | `plan_path` | Alias di `report_path` per il report dell'editor delle regole. |
+| `build_alexa_yaml_plan` | `plan_path` | Alias di `report_path` per l'analisi YAML. |
+| `build_yaml_editor` | `plan_path` | Alias di `report_path` per l'analisi YAML. L'eventuale piano di modifica si indica separatamente con `plan_report_path`. |
+| `build_yaml_cleanup_plan` | `plan_path` | Alias di `report_path` per il piano YAML. |
+| `build_semantic_yaml_plan` | `plan_path` | Alias di `report_path` per il modello dei dispositivi. |
+| `build_approved_yaml_plan` | `plan_path` | Alias di `report_path` per il piano YAML semantico. |
+| `apply_alexa_yaml_plan` | `plan_path` | Alias di `report_path` per il piano YAML selezionato. |
+| `apply_ha_area_suggestions` | `plan_path` | Alias di `report_path` per le assegnazioni di area proposte. |
+| `rename_endpoint`, `add_endpoint_to_group`, `remove_endpoint_from_group`, `delete_endpoint` | `output_dir` | Aggiunto ai quattro moduli come campo avanzato facoltativo. Cambia la cartella di destinazione del report per quella chiamata. Se omesso vale la cartella configurata. |
+| `sync_rooms_from_ha_areas` | `ignore_path` | Il servizio confronta direttamente aree e stanze senza applicare le esclusioni, nemmeno quelle predefinite. Il modulo ne avvisa l'utente e non propone questo campo. Lo schema resta compatibile ma un percorso esplicito non vuoto interrompe la chiamata prima della lettura dell'inventario o della modifica dei gruppi. Verificare sempre l'anteprima. |
+
+Delle 14 omissioni iniziali, quattro sono corrette nel modulo. Sui nove servizi con alias il modulo offre solo `report_path` per evitare due selettori equivalenti. Nelle chiamate dirette già esistenti un `plan_path` non vuoto ha precedenza su `report_path`. Resta una sola eccezione tecnica, `ignore_path` sulla sincronizzazione delle stanze. La regressione `test_service_fields.py` verifica l'insieme dei campi, i due percorsi d'ingresso, le proprietà dello stato effettivamente usate e il blocco delle richieste non supportate.

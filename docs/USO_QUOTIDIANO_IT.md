@@ -11,6 +11,10 @@ composte. Controlla la versione del codice prima di seguire la guida.
 
 ## Un percorso per un problema
 
+Se manca `alexa.yaml` puoi comunque controllare inventario e stanze.
+L'analisi segnala le fonti facoltative assenti. Il primo confronto richiede
+due inventari. Un file presente e illeggibile richiede invece una correzione.
+
 1. **Aggiorna analisi.** Rigenera il percorso completo di controllo. Legge
    lo stato e scrive report locali; non accende dispositivi e non applica
    correzioni alle stanze, alle policy o all'esposizione.
@@ -123,7 +127,7 @@ fonti, da sola, certifica tutte le 60 funzioni o tutti i comandi vocali.
 - Con una skill configurata è disponibile anche l’invio mirato di un evento
   `AddOrUpdateReport`. La ricezione dell’evento non dimostra l’adozione.
 - Prima della beta consulta la [revisione del pannello](VERIFICA_PANNELLO_IT.md).
-  Evita di applicare azioni memorizzate nella coda e controlla i report originali.
+  La coda conserva la selezione. Dopo un ricaricamento ripeti l'anteprima.
 - Proposte di area diventate obsolete, nomi di area ambigui e alcuni passaggi
   della pianificazione dei dispositivi senza stanza richiedono ancora correzioni.
 - Le funzioni del bridge nativo producono anteprime e simulazioni; non sono

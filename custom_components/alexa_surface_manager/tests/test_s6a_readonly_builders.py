@@ -76,10 +76,11 @@ class S6AHandlerTest(unittest.TestCase):
         h = _register(hass)
         self.assertEqual(len(h), 60)
         for name, (fn, ctxtype) in BIND.items():
-            self.assertIsInstance(h[name], functools.partial)
-            self.assertIs(h[name].func, fn)
-            self.assertIs(h[name].args[0], hass)
-            self.assertIsInstance(h[name].args[1], ctxtype)
+            handler = h[name].__wrapped__
+            self.assertIsInstance(handler, functools.partial)
+            self.assertIs(handler.func, fn)
+            self.assertIs(handler.args[0], hass)
+            self.assertIsInstance(handler.args[1], ctxtype)
 
     def test_validate_semantic_policy_success_no_mutation(self) -> None:
         hass, _c, _cfg, keep = _make()

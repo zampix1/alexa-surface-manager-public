@@ -81,13 +81,15 @@ class S5CHandlerTest(unittest.TestCase):
         h = _register(hass)
         self.assertEqual(len(h), 60)
         for name, (fn, _ctx) in VOICE.items():
-            self.assertIsInstance(h[name], functools.partial)
-            self.assertIs(h[name].func, fn)
-            self.assertIsInstance(h[name].args[1], voice.VoiceHandlerContext)
+            handler = h[name].__wrapped__
+            self.assertIsInstance(handler, functools.partial)
+            self.assertIs(handler.func, fn)
+            self.assertIsInstance(handler.args[1], voice.VoiceHandlerContext)
         for name, fn in REPORTS.items():
-            self.assertIsInstance(h[name], functools.partial)
-            self.assertIs(h[name].func, fn)
-            self.assertIsInstance(h[name].args[1], reports.ReportsHandlerContext)
+            handler = h[name].__wrapped__
+            self.assertIsInstance(handler, functools.partial)
+            self.assertIs(handler.func, fn)
+            self.assertIsInstance(handler.args[1], reports.ReportsHandlerContext)
 
     def test_diff_inventory_skip_no_mutation(self) -> None:
         hass, _c, _cfg, keep = _make()

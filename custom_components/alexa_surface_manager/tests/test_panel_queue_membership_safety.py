@@ -51,7 +51,7 @@ class QueueMembershipSafety(unittest.TestCase):
               state.data.reports.add_endpoint_to_group=report('addition-'+(++serial),{rows:[row]},
                 {observation:{execute:!config.addPreview,ok:config.addBusinessFailure?false:true,has_errors:!!config.addBusinessFailure}});
             }
-            return {ok:!config.addHttpFailure,operation_ok:config.addBusinessFailure?false:null};
+            return {ok:!config.addHttpFailure,operation_ok:!config.addBusinessFailure,observed:true,outcome:config.addBusinessFailure?"failed":"executed"};
           }
           if(service==='refresh_inventory'){
             if(config.inventoryThrow) throw new Error('Synthetic inventory timeout');
@@ -64,16 +64,22 @@ class QueueMembershipSafety(unittest.TestCase):
               state.data.reports.inventory=report('inventory-'+(++serial),{endpoints,groups,members},
                 {counts:{endpoints:config.truncatedInventory?2:endpoints.length,groups:groups.length,members:members.length}});
             }
-            return {ok:!config.inventoryHttpFailure,operation_ok:null};
+            return {ok:!config.inventoryHttpFailure,operation_ok:true,observed:true,outcome:"executed"};
           }
-          return {ok:true,operation_ok:null};
+          return {ok:true,operation_ok:true,observed:true,outcome:"executed"};
         };
         """
         body = """
         (async()=>{
           let selected=[remove,add];
         """ + setup + """
-          state.selectedActions=new Map(selected.map(item=>[item.id,item]));
+          state.data.reports.build_room_sync_plan=report("plan",{}, {revision:"a".repeat(64)});
+          state.planRows=selected.map((item,actionIndex)=>({...item,actionIndex,queueable:true,
+            reportKey:"build_room_sync_plan",bucket:"manual_review_actions"}));
+          state.selectedActions=new Map(state.planRows.map(item=>[item.id,{...queuePayload(item),stale:item.stale}]));
+          for(const item of state.selectedActions.values()) {
+            queuePreviews.set(item.selection,{at:Date.now(),token:"ticket",fingerprint:JSON.stringify(item)});
+          }
           await runQueuedActions(config.execute!==false);
           process.stdout.write(JSON.stringify({calls,result:state.lastQueueResult}));
         })().catch(error=>{console.error(error);process.exitCode=1;});
@@ -97,6 +103,63 @@ class QueueMembershipSafety(unittest.TestCase):
                                     text=True, encoding="utf-8", timeout=30)
         self.assertEqual(output.returncode, 0, output.stderr[-4000:])
         return json.loads(output.stdout)
+
+    def test_storage_restores_selection_only_and_drops_invalid_plans(self):
+        results = self.evaluate("""
+          const storage=new Map();
+          const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+          const report={available:true,generated_at:new Date().toISOString(),file:"plan.json",revision:"a".repeat(64),
+            data:{safe_actions:[{service:"rename_endpoint",data:{name:"Sensitive",new_name:"Another"}}]}};
+          state.data={reports:{build_room_sync_plan:report}}; buildPlanRows();
+          const row=state.planRows[0],entry=queuePayload(row);
+          state.selectedActions.set(entry.id,entry);
+          storage.set(QUEUE_RESULT_STORAGE_KEY,"old");
+          state.lastQueueResult={secret:"sensitive"};
+          persistQueueState();const raw=storage.get(QUEUE_STORAGE_KEY);
+          loadQueueState();reconcileQueueWithPlanRows();
+          const restored=state.selectedActions.size;
+          storage.set(QUEUE_STORAGE_KEY,JSON.stringify([entry]));
+          loadQueueState();reconcileQueueWithPlanRows();
+          const legacy=state.selectedActions.size;
+          const sizes=[];
+          for (const rows of [[],[row,row],[{...row,queueable:false}],[{...row,raw:{blocked:true}}]]) {
+            state.planRows=rows; storage.set(QUEUE_STORAGE_KEY,raw);
+            loadQueueState();reconcileQueueWithPlanRows();sizes.push(state.selectedActions.size);
+          }
+          process.stdout.write(JSON.stringify({raw,restored,legacy,sizes,results:storage.has(QUEUE_RESULT_STORAGE_KEY)}));
+        """)
+        self.assertEqual(results["restored"], 1)
+        self.assertEqual(results["legacy"], 0)
+        self.assertFalse(results["results"])
+        self.assertNotIn("Sensitive", results["raw"])
+        self.assertNotIn("rename_endpoint", results["raw"])
+        self.assertEqual(results["sizes"], [0] * 4)
+
+    def test_no_dispatch_on_revoked_expired_or_changed_proposals(self):
+        result = self.evaluate("""
+          const document={getElementById:()=>({value:"EXECUTE"})};
+          (async()=>{
+          let calls=0;runAction=async()=>{calls++;return {ok:true}};loadData=async()=>{};setStatus=()=>{};
+          for (const kind of ["absent","unknown","revoked","expired","changed","dialog","revision","old"]) {
+            const report={available:true,generated_at:new Date().toISOString(),file:"plan.json",revision:"a".repeat(64),
+              data:{safe_actions:[{service:"rename_endpoint",data:{name:"Synthetic",new_name:"Changed"}}]}};
+            state.data={reports:{build_room_sync_plan:report}}; buildPlanRows();
+            const row=state.planRows[0],entry=queuePayload(row);
+            state.selectedActions=new Map([[entry.id,entry]]);
+            rememberPreview(entry,{observed:kind!=="unknown",operation_ok:true,outcome:"preview",preview_token:"test"});
+            if(kind==="absent")state.planRows=[];
+            if(kind==="revoked")row.executeAllowed=false;
+            if(kind==="expired")queuePreviews.get(entry.selection).at-=300001;
+            if(kind==="changed")row.data.new_name="Different";
+            if(kind==="revision")report.revision="b".repeat(64);
+            if(kind==="old")report.generated_at="2020-01-01T10:00:00Z";
+            confirmQueueExecute=async()=>{if(kind==="dialog")state.planRows=[]; return true;};
+            await runQueuedActions(true);
+          }
+          process.stdout.write(JSON.stringify({calls}));
+                  })();
+        """)
+        self.assertEqual(result["calls"], 0)
 
     def test_homeless_rows_show_distinct_device_names_in_same_room(self):
         rows = self.evaluate("""
@@ -286,7 +349,7 @@ class QueueMembershipSafety(unittest.TestCase):
         self.assertEqual([call["service"] for call in result["calls"]],
                          ["remove_endpoint_from_group", "add_endpoint_to_group"])
         self.assertTrue(all(not call["options"]["execute"] for call in result["calls"]))
-        self.assertTrue(all(not call["options"]["reload"] for call in result["calls"]))
+        self.assertTrue(all(call["options"]["reload"] for call in result["calls"]))
 
     def test_confirmation_and_stale_gates_are_preserved(self):
         for options in [{"confirm": ""}, {"accept": False}]:

@@ -4,9 +4,7 @@ Module-level handlers extracted from ``_async_register_services`` in
 ``__init__.py``. Init-local dependencies are injected via
 ``NativeHandlerContext`` (built in ``__init__`` and bound at registration with
 ``functools.partial``), so this module never imports ``__init__`` and keeps no
-hass/client global state. Behavior — report keys, filenames, events,
-native_bridge calls, dry-run semantics, exceptions — is identical to the
-original nested handlers.
+hass/client global state.
 """
 
 from __future__ import annotations
@@ -17,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 
 from .native_bridge import native_dispatch_dry_run_report
 from .report_helpers import _config_child_path, _latest_report_paths, _read_json_path
@@ -137,30 +136,60 @@ async def build_native_handler_fixtures(hass: HomeAssistant, ctx: NativeHandlerC
     )
 
 
+def _read_dispatch_input(path: Path, expected: str) -> dict[str, Any]:
+    """Check the producer's report shape, including for files selected by recency."""
+    invalid = f"Expected a {expected} JSON report under the configuration directory"
+    if path.suffix.lower() != ".json" or not path.is_file():
+        raise HomeAssistantError(invalid)
+    try:
+        report = _read_json_path(path)
+    except (OSError, ValueError):
+        raise HomeAssistantError(invalid) from None
+    if not isinstance(report, dict):
+        raise HomeAssistantError(invalid)
+    if expected == SERVICE_BUILD_NATIVE_HANDLER_FIXTURES:
+        if not isinstance(report.get("fixture_rows"), list):
+            raise HomeAssistantError(invalid)
+    else:
+        # A directive plan also contains state_rows. Only a state preview has
+        # property counts and an observed value for every ready state.
+        rows = report.get("state_rows")
+        counts = report.get("counts")
+        if (
+            not isinstance(rows, list) or not isinstance(counts, dict)
+            or counts.get("rows") != len(rows)
+            or not isinstance(counts.get("properties"), int)
+            or "directive_rows" in report
+            or any(
+                not isinstance(row, dict)
+                or (row.get("status") == "ready" and "value" not in row)
+                for row in rows
+            )
+        ):
+            raise HomeAssistantError(invalid)
+    report["path"] = str(path)
+    return report
+
+
 async def build_native_dispatch_dry_run(hass: HomeAssistant, ctx: NativeHandlerContext, call: ServiceCall) -> None:
     client = ctx.get_client(hass)
     output_dir = ctx.output_dir(hass, call)
-    fixture_path = ctx.report_path_from_call(client, call, SERVICE_BUILD_NATIVE_HANDLER_FIXTURES)
-    raw_state_report_path = call.data.get("state_report_path")
-    state_report_path: Path | None
-    if raw_state_report_path:
-        state_report_path = ctx.report_path_from_raw(client, raw_state_report_path)
-    else:
-        matches = _latest_report_paths(
-            client.config_path.resolve(),
-            output_dir,
-            SERVICE_BUILD_NATIVE_STATE_REPORT_PREVIEW,
-            1,
-        )
-        state_report_path = matches[0] if matches else None
 
     def read_fixtures_and_build() -> dict[str, Any]:
-        fixture_report = _read_json_path(fixture_path)
-        fixture_report["path"] = str(fixture_path)
+        # Resolve even auto-selected paths to exclude links outside /config.
+        fixture_path = ctx.report_path_from_call(client, call, SERVICE_BUILD_NATIVE_HANDLER_FIXTURES)
+        fixture_report = _read_dispatch_input(
+            ctx.report_path_from_raw(client, fixture_path), SERVICE_BUILD_NATIVE_HANDLER_FIXTURES
+        )
+        raw_state_path = call.data.get("state_report_path")
+        if raw_state_path is None:
+            matches = _latest_report_paths(client.config_path.resolve(), output_dir, SERVICE_BUILD_NATIVE_STATE_REPORT_PREVIEW, 1)
+            raw_state_path = matches[0] if matches else None
         state_report: dict[str, Any] | None = None
-        if state_report_path is not None:
-            state_report = _read_json_path(state_report_path)
-            state_report["path"] = str(state_report_path)
+        if raw_state_path is not None:
+            state_report = _read_dispatch_input(
+                ctx.report_path_from_raw(client, raw_state_path), SERVICE_BUILD_NATIVE_STATE_REPORT_PREVIEW
+            )
         return {
             "generated_at": datetime.now().isoformat(timespec="seconds"),
             **native_dispatch_dry_run_report(fixture_report, state_report),

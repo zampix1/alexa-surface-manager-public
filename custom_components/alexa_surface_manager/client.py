@@ -23,6 +23,8 @@ from alexapy import AlexaAPI, AlexaLogin
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from .panel_evidence import guard_panel_account, guard_panel_target, record_panel_report
+
 
 DOMAINS = (
     "alarm_control_panel",
@@ -449,6 +451,7 @@ class AlexaCloudClient:
     def __init__(self, hass: HomeAssistant, account: str | None = None) -> None:
         self.hass = hass
         self.account = account
+        self._account_key = uuid.uuid4().bytes
 
     @property
     def config_path(self) -> Path:
@@ -657,6 +660,7 @@ class AlexaCloudClient:
                         f"Matched endpoint {row.get('name')!r}, expected {expected_current_name!r}"
                     )
 
+        guard_panel_target("rename_endpoint", endpoint=rows[0] if len(rows) == 1 else None)
         report_rows: list[dict[str, Any]] = []
         if execute:
             login = await self._async_login()
@@ -787,6 +791,7 @@ class AlexaCloudClient:
         ]
         if duplicates:
             raise HomeAssistantError(f"Alexa group {new_name!r} already exists")
+        guard_panel_target("rename_group", group=group)
 
         if execute:
             login = await self._async_login()
@@ -926,6 +931,10 @@ class AlexaCloudClient:
         group = groups[0]
         endpoints = self._select_endpoints(inventory, endpoint_selector)
         self._validate_selection(endpoints, allow_multiple_endpoints)
+        guard_panel_target(
+            "add_endpoint_to_group" if operation == "ADD" else "remove_endpoint_from_group",
+            endpoint=endpoints[0] if len(endpoints) == 1 else None, group=group,
+        )
 
         report_rows: list[dict[str, Any]] = []
         if execute:
@@ -1137,18 +1146,34 @@ class AlexaCloudClient:
             target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             return str(target)
 
-        return await self.hass.async_add_executor_job(write_file)
+        path = await self.hass.async_add_executor_job(write_file)
+        record_panel_report(prefix, path, payload)
+        return path
+
+    async def async_account_identity(self) -> str:
+        """Resolve the current AMP account for a short-lived preview without logging in."""
+        entry = await self.hass.async_add_executor_job(self._find_alexa_media_entry)
+        return self._account_identity(entry)
+
+    def _account_identity(self, entry: dict[str, Any]) -> str:
+        """Bind previews to this client and the selected entry, excluding credentials."""
+        data = entry.get("data")
+        if not isinstance(data, dict) or not all(
+            isinstance(data.get(field), str) and data[field].strip() for field in ("email", "url")
+        ):
+            raise HomeAssistantError("alexa_media entry is missing email/url")
+        identity = json.dumps([entry.get("entry_id"), data["email"], data["url"]]).encode()
+        return hashlib.blake2b(identity, key=self._account_key, digest_size=32).hexdigest()
 
     async def _async_login(self) -> AlexaLogin:
         entry = await self.hass.async_add_executor_job(self._find_alexa_media_entry)
-        entry_data = entry.get("data") or {}
-        email = entry_data.get("email")
-        url = entry_data.get("url")
+        guard_panel_account(self._account_identity(entry))
+        entry_data = entry["data"]
+        email = entry_data["email"]
+        url = entry_data["url"]
         password = entry_data.get("password") or ""
         oauth = entry_data.get("oauth") or {}
         otp_secret = entry_data.get("otp_secret") or ""
-        if not email or not url:
-            raise HomeAssistantError("alexa_media entry is missing email/url")
 
         def outputpath(relative: str) -> str:
             return str(self.config_path / relative)
@@ -1276,20 +1301,37 @@ class AlexaCloudClient:
         return {"ok": 200 <= response.status < 300, "status": response.status, "body": body}
 
     def _find_alexa_media_entry(self) -> dict[str, Any]:
-        data = json.loads((self.config_path / ".storage" / "core.config_entries").read_text(encoding="utf-8"))
-        entries = data.get("data", {}).get("entries", [])
-        matches = [
-            entry
-            for entry in entries
-            if isinstance(entry, dict)
-            and entry.get("domain") == "alexa_media"
-            and (not self.account or self.account.lower() in json.dumps(entry.get("data", {}), ensure_ascii=False).lower())
-        ]
+        """Select exactly one AMP entry, matching only a complete configured email."""
+        try:
+            path = self.config_path / ".storage" / "core.config_entries"
+            entries = json.loads(path.read_text(encoding="utf-8"))["data"]["entries"]
+        except (OSError, ValueError, KeyError, TypeError):
+            raise HomeAssistantError("Cannot read Home Assistant config entries") from None
+        if not isinstance(entries, list):
+            raise HomeAssistantError("Invalid Home Assistant config entries")
+        selector = self.account
+        if selector not in (None, ""):
+            if not isinstance(selector, str) or not selector.strip():
+                raise HomeAssistantError("Set account to the full Alexa Media Player email")
+            selector = selector.strip().casefold()
+        matches = []
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("domain") != "alexa_media":
+                continue
+            if selector:
+                data = entry.get("data")
+                email = data.get("email") if isinstance(data, dict) else None
+                if not isinstance(email, str) or email.strip().casefold() != selector:
+                    continue
+            matches.append(entry)
         if not matches:
             raise HomeAssistantError("No alexa_media config entry found")
-        if len(matches) > 1 and not self.account:
-            labels = [entry.get("title") or entry.get("entry_id") for entry in matches]
-            raise HomeAssistantError(f"Multiple alexa_media entries found; set account. Entries: {labels}")
+        if len(matches) > 1:
+            raise HomeAssistantError(
+                "Multiple alexa_media entries found. Resolve duplicates or set account to a unique full email."
+            )
+        if matches[0].get("disabled_by"):
+            raise HomeAssistantError("The selected alexa_media entry is disabled")
         return matches[0]
 
     def _load_json_cookie_snapshot(self, email: str) -> dict[str, str]:

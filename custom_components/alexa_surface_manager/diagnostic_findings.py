@@ -418,9 +418,15 @@ def _other(c: _Collector, key: str, report: dict) -> None:
         c.incomplete(key, "partial", quality_reason="unattributed_validation_failure")
 
 
-def build_diagnostic_findings(source_reports: dict, expected_sources: tuple, *, now: datetime | None = None) -> dict:
+def build_diagnostic_findings(
+    source_reports: dict, expected_sources: tuple, *, now: datetime | None = None,
+    optional_unavailable_sources: tuple[str, ...] = (),
+) -> dict:
     """Build a complete, deduplicated view from immutable source reports."""
-    c = _Collector(source_reports, expected_sources, now)
+    unavailable = set(optional_unavailable_sources)
+    if unavailable:
+        source_reports = {key: value for key, value in source_reports.items() if key not in unavailable}
+    c = _Collector(source_reports, tuple(item for item in expected_sources if item[0] not in unavailable), now)
     c.check_sources()
     ignored: set[str] = set()
     for key in ("audit_alexa_to_ha", "build_homeless_triage", "build_room_assignment_editor"):
@@ -482,6 +488,13 @@ def build_diagnostic_findings(source_reports: dict, expected_sources: tuple, *, 
         else:
             _other(c, key, report)
     payload = c.payload()
+    payload["optional_unavailable_sources"] = sorted(unavailable)
+    if unavailable:
+        payload["complete"] = False
+        payload["sources"].extend(
+            {"prefix": key, "label": label, "available": False, "optional": True, "reason": "alexa_yaml_missing"}
+            for key, label in expected_sources if key in unavailable
+        )
     payload["coverage"] = {
         "availability": "Explicit unavailable states in Alexa YAML; unknown states for adopted Alexa endpoints or simulated voice targets.",
         "physical_voice_commands_verified": False,
@@ -491,14 +504,17 @@ def build_diagnostic_findings(source_reports: dict, expected_sources: tuple, *, 
 
 
 def add_workflow_findings(c: _Collector, key: str, report: dict) -> None:
-    failures = [row for row in _list(report.get("results")) if isinstance(row, dict) and str(row.get("status")).lower() in {"error", "failed", "skipped"}]
+    # Legacy runners encoded skipped dependencies as ERROR + blocked_by.
+    # Only the root failures should become critical findings.
+    failures = [row for row in _list(report.get("results")) if isinstance(row, dict)
+                and not row.get("blocked_by") and str(row.get("status")).lower() in {"error", "failed"}]
     for row in failures:
         service = str(row.get("service") or row.get("step") or "unknown")
         business_session = service == "check_alexa_session" and row.get("failure_kind") == "report_error"
         c.add(key, "alexa_session_error" if business_session else "analysis_step_failed",
               {"key": service, "name": service}, severity="critical",
               failure_details=deepcopy(row), uncertain=not business_session)
-    if report.get("status") not in {"ok", "running"} and not failures:
+    if report.get("status") not in {"ok", "running", "partial"} and not failures:
         c.add(key, "analysis_step_failed", severity="critical", uncertain=True, failure_details=deepcopy(report.get("errors") or []))
 
 
@@ -510,6 +526,11 @@ def merge_current_workflow(canonical: dict, source: tuple | None) -> dict:
     add_workflow_findings(c, "run_voice_ready_check", source[1])
     metadata = {key: deepcopy(value) for key, value in canonical.items()
                 if key not in {"counts", "findings", "rows", "history", "information", "status"}}
+    if source[1].get("status") == "partial" or any(
+        isinstance(row, dict) and str(row.get("status")).lower() in {"blocked", "skipped", "optional_unavailable"}
+        for row in _list(source[1].get("results"))
+    ):
+        metadata["complete"] = False
     all_findings = {row["id"]: deepcopy(row) for row in canonical.get("findings", [])}
     for finding_id, finding in c.findings.items():
         if finding_id in all_findings:

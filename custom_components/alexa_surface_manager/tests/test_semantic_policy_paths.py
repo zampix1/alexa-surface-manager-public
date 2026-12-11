@@ -79,6 +79,11 @@ class SemanticPolicyPathTest(unittest.TestCase):
                 self.assertNotIn("semantic_policy_path", schema({}))
                 self.assertEqual(schema({"semantic_policy_path": "custom/semantic.yaml"})["semantic_policy_path"], "custom/semantic.yaml")
 
+    def test_missing_custom_scripts_and_package_are_read_errors(self) -> None:
+        model = self._model(scripts_path="custom/scripts.yaml", package_paths=["packages/custom.yaml"])
+        self.assertEqual(model["missing_optional_files"], [])
+        self.assertEqual(len(model["read_errors"]), 2)
+
     def test_service_form_does_not_prepopulate_a_policy_override(self) -> None:
         metadata = yaml.safe_load((Path(fa.__file__).parent / "services.yaml").read_text(encoding="utf-8"))
         for service in SEMANTIC_SCHEMAS:

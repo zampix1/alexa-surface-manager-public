@@ -19,6 +19,18 @@ def _read_json_path(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _missing_optional_file(path: Path) -> bool:
+    """Absence is optional; unreadable paths and dangling links are errors."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        # Leave diagnostics to the normal path validation and file reader.
+        return False
+    return False
+
+
 def _latest_report_paths(config_path: Path, output_dir: str, prefix: str, count: int) -> list[Path]:
     report_dir = (config_path / output_dir).resolve()
     if config_path not in report_dir.parents and report_dir != config_path:

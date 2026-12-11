@@ -10,9 +10,9 @@ instance is still pending (P0-1). This snapshot has no public release or
 validated HACS installation. Test on an isolated instance with one authenticated
 Alexa Media Player account. Start with the inventory and reports.
 
-**Use read-only analysis during evaluation.** A stored queue may be stale
-even when the panel shows it as executable. The panel may also label a blocked
-preview as generated. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
+**Start with read-only analysis.** The panel keeps selection references only.
+Changes require a fresh proposal and a matching preview. Tests cover blocked
+previews and previously saved queues. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
 
 ## Before installing
 
@@ -22,8 +22,9 @@ preview as generated. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
   Private Amazon interfaces may change without warning. Review the terms
   applicable to your account before testing.
 - **Access control.** The panel and its HTTP endpoints check administrator
-  access. Direct Home Assistant service permissions still need validation
-  with a non-admin user. Keep access restricted to trusted administrators.
+  access. User-initiated service calls also require an active administrator.
+  Trusted internal HA contexts can still run automations. These paths were
+  tested with synthetic users. Verify permissions on an isolated HA install.
   Public exposure of Home Assistant or the panel is unsupported.
 - **Backups.** Back up Home Assistant before installation and before changing
   configuration. Preserve policy files and reports separately. Restoring a
@@ -86,8 +87,9 @@ Only an observed command can establish how Alexa interpreted a spoken request.
    targets, changes and backup options. Stop if a target is ambiguous.
 2. For approved changes, follow the selected action's schema. Direct renames
    and membership changes take `execute: true`. Deletions also require
-   `confirm: true`. The panel requires typing `EXECUTE` for execution.
-   Keep the same review process for calls made outside the panel.
+   `confirm: true`. For a panel rename or a room membership edit, run
+   **Anteprima coda** and review each action. Within five minutes type
+   `EXECUTE` and confirm the list. A reload requires new previews.
 3. Read back the affected state. If the result is uncertain, check a fresh
    inventory before taking any further action. Avoid automatic retries.
    Recovery varies by action. Some file edits provide a local `.bak`,

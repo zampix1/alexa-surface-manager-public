@@ -129,6 +129,7 @@ async def build_autofix_plan(hass: HomeAssistant, ctx: PlanningHandlerContext, c
         direction_counts[str(action.get("direction") or "unknown")] += 1
 
     report = {
+        "generated_at": repair_plan.get("generated_at") or inventory.get("generated_at"),
         "repair_plan_path": str(repair_path),
         "include_delete_groups": allow_delete_groups,
         "counts": {

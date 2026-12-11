@@ -139,7 +139,7 @@ class ResolveStructure(unittest.TestCase):
     def test_status_map_italian(self):
         for key, label in (("critical", "Critico"), ("warning", "Avviso"),
                            ("review", "Da verificare"), ("blocked", "Bloccata"),
-                           ("ready", "Pronta"), ("skipped", "Ignorata"),
+                           ("ready", "Pronta"), ("skipped", "Saltata"),
                            ("failed", "Non riuscita"), ("applied", "Applicata")):
             self.assertIn(f'{key}: "{label}"', self.js, key)
 
@@ -155,7 +155,7 @@ class ResolveStructure(unittest.TestCase):
             self.assertNotIn("Autofix", value)
         for phrase in ("Analizza i dispositivi senza stanza",
                        "Rimuovi una configurazione non più valida",
-                       "Aggiorna i dispositivi rilevati da Alexa",
+                       "Prepara una ricerca Alexa",
                        "Aggiungi manualmente la configurazione suggerita",
                        "Prepara un piano di correzione",
                        "Applica il piano di correzione",

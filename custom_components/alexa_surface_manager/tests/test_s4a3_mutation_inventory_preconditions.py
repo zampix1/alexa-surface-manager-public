@@ -16,13 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import importlib
-import importlib.util
 import sys
 import tempfile
 import types
 from pathlib import Path
 import unittest
 
+from isolated_client import load_client
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,11 +47,7 @@ def _load_client():
     _install_flat("homeassistant")
     _install_flat("homeassistant.core", HomeAssistant=type("HomeAssistant", (), {}))
     _install_flat("homeassistant.exceptions", HomeAssistantError=_StubHAError)
-    spec = importlib.util.spec_from_file_location("alexa_surface_manager_client_a3", ROOT / "client.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_client("alexa_surface_manager_client_a3")
 
 
 cm = _load_client()
@@ -219,7 +215,9 @@ class _SyncClient(fa.AlexaCloudClient):
 
 
 class _Call:
-    def __init__(self, data): self.data = data
+    def __init__(self, data):
+        self.data = data
+        self.context = types.SimpleNamespace(user_id=None)
 
 
 class SyncRoomsCallerGuardTest(unittest.TestCase):

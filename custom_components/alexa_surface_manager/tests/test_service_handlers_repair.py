@@ -54,7 +54,8 @@ class RepairExtractionTest(unittest.TestCase):
         self.assertIn("SERVICE_BUILD_REPAIR_PLAN,\n        partial(_repair_build_repair_plan", INIT_TEXT)
 
     def test_service_count_unchanged(self) -> None:
-        self.assertEqual(INIT_TEXT.count("hass.services.async_register("), 60)
+        self.assertEqual(INIT_TEXT.count("hass.services.async_register("), 1)
+        self.assertEqual(INIT_TEXT.count("    register_admin_service("), 60)
 
     def test_module_has_no_gate_or_mutation_logic(self) -> None:
         for forbidden in (

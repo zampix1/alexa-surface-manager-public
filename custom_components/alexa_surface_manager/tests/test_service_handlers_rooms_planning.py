@@ -86,7 +86,8 @@ class RoomsPlanningExtractionTest(unittest.TestCase):
             self.assertIn(f"partial({handler}, hass, {ctx})", INIT_TEXT)
 
     def test_service_count_unchanged(self) -> None:
-        self.assertEqual(INIT_TEXT.count("hass.services.async_register("), 60)
+        self.assertEqual(INIT_TEXT.count("hass.services.async_register("), 1)
+        self.assertEqual(INIT_TEXT.count("    register_admin_service("), 60)
 
     def test_no_cloud_mutation_or_protected_write_in_modules(self) -> None:
         for text in (ROOMS_TEXT, PLANNING_TEXT):

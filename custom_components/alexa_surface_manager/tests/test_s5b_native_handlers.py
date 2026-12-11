@@ -69,7 +69,7 @@ class S5BNativeHandlerTest(unittest.TestCase):
         handlers = _register(hass)
         self.assertEqual(len(handlers), 60)
         for name, fn in NATIVE_SERVICES:
-            h = handlers[name]
+            h = handlers[name].__wrapped__
             self.assertIsInstance(h, functools.partial)
             self.assertIs(h.func, fn)
             self.assertIs(h.args[0], hass)

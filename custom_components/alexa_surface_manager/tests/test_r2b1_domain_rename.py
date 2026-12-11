@@ -25,6 +25,8 @@ from pathlib import Path
 
 import yaml
 
+from isolated_client import load_client
+
 ROOT = Path(__file__).resolve().parents[1]
 
 NEW_DOMAIN = "alexa_surface_manager"
@@ -203,13 +205,7 @@ def _load_client_module() -> types.ModuleType:
         "homeassistant.exceptions", HomeAssistantError=_StubHomeAssistantError
     )
 
-    spec = importlib.util.spec_from_file_location(
-        "alexa_surface_manager_client_r2b1_test", ROOT / "client.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_client("alexa_surface_manager_client_r2b1_test")
 
 
 class _FakeConfig:

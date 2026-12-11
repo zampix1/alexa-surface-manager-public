@@ -12,15 +12,12 @@ passes (green) after the fix. No real Home Assistant or Alexa call is made.
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 import sys
 import types
-from pathlib import Path
 import unittest
 
-
-ROOT = Path(__file__).resolve().parents[1]
+from isolated_client import load_client
 
 
 def _install(name: str, **attrs: object) -> types.ModuleType:
@@ -41,11 +38,7 @@ def _load_client():
     _install("homeassistant")
     _install("homeassistant.core", HomeAssistant=type("HomeAssistant", (), {}))
     _install("homeassistant.exceptions", HomeAssistantError=_StubHomeAssistantError)
-    spec = importlib.util.spec_from_file_location("alexa_surface_manager_client_c6", ROOT / "client.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_client("alexa_surface_manager_client_c6")
 
 
 cm = _load_client()

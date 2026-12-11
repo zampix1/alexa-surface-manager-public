@@ -1,7 +1,4 @@
-"""AlexaSurfaceManager service schemas (M2A extraction).
-
-Mechanically extracted from __init__.py; schema contents unchanged.
-"""
+"""AlexaSurfaceManager service schemas."""
 
 import math
 
@@ -348,6 +345,7 @@ BUILD_NATIVE_HANDLER_FIXTURES_SCHEMA = vol.Schema(
 BUILD_NATIVE_DISPATCH_DRY_RUN_SCHEMA = vol.Schema(
             {
                 vol.Optional("report_path"): cv.string,
+                vol.Optional("state_report_path"): vol.All(str, str.strip, vol.Length(min=1)),
                 vol.Optional(CONF_OUTPUT_DIR): cv.string,
             }
         )

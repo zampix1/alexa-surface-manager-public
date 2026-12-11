@@ -198,6 +198,7 @@ def attention_action_for_status(status: str) -> dict[str, Any]:
 def build_attention_report(
     source_reports: dict[str, tuple[str, dict[str, Any]] | None],
     voice_ready_sources: tuple[tuple[str, str], ...],
+    *, optional_unavailable_sources: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Build prioritized next actions from the latest voice-ready aggregate."""
     voice_source = source_reports.get(SERVICE_BUILD_VOICE_READY_REPORT)
@@ -211,6 +212,7 @@ def build_attention_report(
         canonical = build_diagnostic_findings(
             {key: value for key, value in source_reports.items() if key != SERVICE_RUN_VOICE_READY_CHECK},
             voice_ready_sources,
+            optional_unavailable_sources=optional_unavailable_sources,
         )
         report = merge_current_workflow(canonical, source_reports.get(SERVICE_RUN_VOICE_READY_CHECK))
         for row in report["findings"]:

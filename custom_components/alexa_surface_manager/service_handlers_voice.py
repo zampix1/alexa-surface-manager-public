@@ -10,11 +10,12 @@ from __future__ import annotations
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable
 
 from homeassistant.core import HomeAssistant, ServiceCall
 
-from .report_helpers import _latest_report_paths, _read_json_path
+from .report_helpers import _latest_report_paths, _missing_optional_file, _read_json_path
 from .const import (
     CONF_OUTPUT_DIR,
     DEFAULT_VOICE_COMMANDS,
@@ -63,19 +64,59 @@ _current_workflow: ContextVar[tuple[Any, str, dict[str, Any]] | None] = ContextV
     "alexa_surface_manager_current_voice_workflow", default=None
 )
 
+# These services read alexa.yaml or consume a report derived from it. Keep
+# independent policy validation, inventory, rooms and summaries available.
+_YAML_STEPS = frozenset({
+    SERVICE_AUDIT_ALEXA_YAML, SERVICE_BUILD_ALEXA_YAML_PLAN, SERVICE_BUILD_YAML_EDITOR,
+    SERVICE_BUILD_YAML_CLEANUP_PLAN, SERVICE_BUILD_SEMANTIC_DEVICE_MODEL,
+    SERVICE_BUILD_SEMANTIC_YAML_PLAN, SERVICE_BUILD_MASTER_FEATURE_WIZARD,
+    SERVICE_BUILD_NATIVE_DISCOVERY_PREVIEW, SERVICE_BUILD_NATIVE_STATE_REPORT_PREVIEW,
+    SERVICE_BUILD_NATIVE_READINESS_REPORT, SERVICE_BUILD_NATIVE_DIRECTIVE_PLAN,
+    SERVICE_BUILD_NATIVE_HANDLER_FIXTURES, SERVICE_BUILD_NATIVE_DISPATCH_DRY_RUN,
+})
+
+# Most read-only handlers publish to last_<service without build_>. Only
+# consider a handler's freshly replaced value, never a previous run's result.
+_REPORT_KEYS = {
+    SERVICE_REFRESH_INVENTORY: "last_inventory",
+    SERVICE_DIFF_INVENTORY: "last_inventory_diff",
+    SERVICE_LIST_ROOMS: "last_rooms",
+    SERVICE_AUDIT_ALEXA_TO_HA: "last_alexa_to_ha_audit",
+    SERVICE_AUDIT_ALEXA_YAML: "last_alexa_yaml_audit",
+    SERVICE_AUDIT_COMPLEX_DEVICES: "last_complex_device_audit",
+    SERVICE_SUGGEST_HA_AREAS_FROM_ALEXA: "last_ha_area_suggestions",
+    SERVICE_VALIDATE_POLICY: "last_policy_validation",
+    SERVICE_VALIDATE_SEMANTIC_POLICY: "last_semantic_policy_validation",
+    SERVICE_BUILD_VOICE_SURFACE_REPORT: "last_voice_surface",
+}
+
 
 def _workflow_report(results: list[dict[str, Any]], *, running: bool = False) -> dict[str, Any]:
     counts = {
         "steps": len(results),
-        "ok": sum(1 for result in results if result["status"] == "OK"),
-        "errors": sum(1 for result in results if result["status"] == "ERROR"),
-        # Preserve ERROR for existing consumers while distinguishing skipped work.
-        "skipped": sum(1 for result in results if result.get("blocked_by")),
+        "completed": sum(bool(row["completed"]) for row in results),
+        "ok": sum(row["status"] == "OK" for row in results),
+        "errors": sum(row["status"] == "ERROR" for row in results),
+        "skipped": sum(row["status"] == "SKIPPED" for row in results),
+        "optional_unavailable": sum(row["status"] == "OPTIONAL_UNAVAILABLE" for row in results),
+        "blocked": sum(row["status"] == "BLOCKED" for row in results),
     }
+    status = "error" if counts["errors"] else "partial" if counts["ok"] < counts["steps"] else "ok"
+    # Older dashboards folded dependency skips into errors and treated a
+    # returned native preview as successful even when its result was blocked.
+    legacy_skipped = sum(bool(row.get("blocked_by")) for row in results)
+    legacy_errors = legacy_skipped + sum(
+        row["status"] == "ERROR" and (not row["completed"] or row["service"] == SERVICE_CHECK_ALEXA_SESSION)
+        for row in results
+    )
     return {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "status": "running" if running else ("ok" if counts["errors"] == 0 else "error"),
+        "status": "running" if running else status,
         "counts": counts,
+        "legacy_counts": {
+            "steps": len(results), "ok": len(results) - legacy_errors - counts["optional_unavailable"],
+            "errors": legacy_errors, "skipped": legacy_skipped,
+        },
         "results": list(results),
     }
 
@@ -87,20 +128,31 @@ class VoiceHandlerContext:
     get_client: Callable[[HomeAssistant], Any]
     output_dir: Callable[[HomeAssistant, ServiceCall], str]
     voice_ready_sources: tuple
-    build_voice_ready_report: Callable[[dict[str, Any]], dict[str, Any]]
-    build_attention_report: Callable[[dict[str, Any]], dict[str, Any]]
+    build_voice_ready_report: Callable[..., dict[str, Any]]
+    build_attention_report: Callable[..., dict[str, Any]]
     voice_surface_report: Callable[..., dict[str, Any]]
     voice_command_report: Callable[..., dict[str, Any]]
 
 
-async def build_voice_ready_report(hass: HomeAssistant, ctx: VoiceHandlerContext, call: ServiceCall) -> None:
-    client = ctx.get_client(hass)
-    config_path = client.config_path.resolve()
-    output_dir = ctx.output_dir(hass, call)
+async def _summary_inputs(hass: HomeAssistant, config_path: Path, output_dir: str, specs: tuple) -> tuple[dict, tuple]:
+    """Exclude optional sources before opening any files, even for standalone summaries."""
+    scope = _current_workflow.get()
+    current = scope[2] if scope and scope[0] is hass and scope[1] == output_dir else None
 
-    def read_voice_ready_sources() -> dict[str, tuple[str, dict[str, Any]] | None]:
+    def read_sources() -> tuple[dict, tuple]:
+        if current is None:
+            unavailable = _YAML_STEPS if _missing_optional_file(config_path / "alexa.yaml") else frozenset()
+        else:
+            unavailable = frozenset(
+                row["service"] for row in current.get("results", ()) if row["status"] == "OPTIONAL_UNAVAILABLE"
+            )
         sources: dict[str, tuple[str, dict[str, Any]] | None] = {}
-        for prefix, _label in ctx.voice_ready_sources:
+        for prefix, _label in specs:
+            if prefix in unavailable:
+                continue
+            if prefix == SERVICE_RUN_VOICE_READY_CHECK and current is not None:
+                sources[prefix] = ("current workflow", current)
+                continue
             matches = _latest_report_paths(config_path, output_dir, prefix, 1)
             if not matches:
                 sources[prefix] = None
@@ -109,12 +161,20 @@ async def build_voice_ready_report(hass: HomeAssistant, ctx: VoiceHandlerContext
             payload = _read_json_path(path)
             payload["path"] = str(path)
             sources[prefix] = (path.name, payload)
-        return sources
+        return sources, tuple(sorted(unavailable))
 
-    source_reports = await hass.async_add_executor_job(read_voice_ready_sources)
+    return await hass.async_add_executor_job(read_sources)
+
+
+async def build_voice_ready_report(hass: HomeAssistant, ctx: VoiceHandlerContext, call: ServiceCall) -> None:
+    client = ctx.get_client(hass)
+    config_path = client.config_path.resolve()
+    output_dir = ctx.output_dir(hass, call)
+
+    source_reports, unavailable = await _summary_inputs(hass, config_path, output_dir, ctx.voice_ready_sources)
     report = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        **ctx.build_voice_ready_report(source_reports),
+        **ctx.build_voice_ready_report(source_reports, optional_unavailable_sources=unavailable),
     }
     path = await client.async_write_report(SERVICE_BUILD_VOICE_READY_REPORT, report, output_dir)
     hass.data[DOMAIN]["last_voice_ready_report"] = report
@@ -131,28 +191,10 @@ async def build_attention_report(hass: HomeAssistant, ctx: VoiceHandlerContext, 
         *ctx.voice_ready_sources,
     )
 
-    def read_attention_sources() -> dict[str, tuple[str, dict[str, Any]] | None]:
-        sources: dict[str, tuple[str, dict[str, Any]] | None] = {}
-        for prefix, _label in source_specs:
-            matches = _latest_report_paths(config_path, output_dir, prefix, 1)
-            if not matches:
-                sources[prefix] = None
-                continue
-            path = matches[0]
-            payload = _read_json_path(path)
-            payload["path"] = str(path)
-            sources[prefix] = (path.name, payload)
-        return sources
-
-    source_reports = await hass.async_add_executor_job(read_attention_sources)
-    current = _current_workflow.get()
-    if current is not None and current[0] is hass and current[1] == output_dir:
-        # The final workflow report is written after this summary. Do not read
-        # yesterday's runner as the source for today's attention report.
-        source_reports[SERVICE_RUN_VOICE_READY_CHECK] = ("current workflow", current[2])
+    source_reports, unavailable = await _summary_inputs(hass, config_path, output_dir, source_specs)
     report = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        **ctx.build_attention_report(source_reports),
+        **ctx.build_attention_report(source_reports, optional_unavailable_sources=unavailable),
     }
     path = await client.async_write_report(SERVICE_BUILD_ATTENTION_REPORT, report, output_dir)
     hass.data[DOMAIN]["last_attention_report"] = report
@@ -248,65 +290,51 @@ async def _run_voice_ready_check(hass: HomeAssistant, ctx: VoiceHandlerContext, 
         dependencies[summary] = tuple(steps[:steps.index(summary)])
     results = []
     failed_steps: set[str] = set()
+    yaml_missing = await hass.async_add_executor_job(_missing_optional_file, client.config_path / "alexa.yaml")
     for service in steps:
         started = datetime.now().isoformat(timespec="seconds")
+        result: dict[str, Any] = {
+            "service": service, "started_at": started, "finished_at": started, "completed": False,
+        }
+        results.append(result)
+        if yaml_missing and service in _YAML_STEPS:
+            result.update(status="OPTIONAL_UNAVAILABLE", reason="alexa_yaml_missing")
+            continue
         blocked_by = [source for source in dependencies.get(service, ()) if source in failed_steps]
         if blocked_by:
             failed_steps.add(service)
-            results.append(
-                {
-                    "service": service,
-                    "status": "ERROR",
-                    "started_at": started,
-                    "finished_at": datetime.now().isoformat(timespec="seconds"),
-                    "error": "Skipped: required reports failed in this workflow",
-                    "blocked_by": blocked_by,
-                }
-            )
+            result.update(status="SKIPPED", blocked_by=blocked_by, reason="dependency_failed")
             continue
-        previous_session = hass.data[DOMAIN].get("last_check_alexa_session")
+        report_key = _REPORT_KEYS.get(service, "last_" + service.removeprefix("build_"))
+        previous = hass.data[DOMAIN].get(report_key)
         token = None
-        if service == SERVICE_BUILD_ATTENTION_REPORT:
-            token = _current_workflow.set((hass, output_dir, _workflow_report(results, running=True)))
+        if service in (SERVICE_BUILD_VOICE_READY_REPORT, SERVICE_BUILD_ATTENTION_REPORT):
+            token = _current_workflow.set((hass, output_dir, _workflow_report(results[:-1], running=True)))
         try:
             await hass.services.async_call(DOMAIN, service, service_data, blocking=True)
         except Exception as err:  # noqa: BLE001
             failed_steps.add(service)
-            results.append(
-                {
-                    "service": service,
-                    "status": "ERROR",
-                    "started_at": started,
-                    "finished_at": datetime.now().isoformat(timespec="seconds"),
-                    "error": str(err),
-                }
-            )
+            result.update(status="ERROR", failure_kind="exception", error=str(err))
             continue
         finally:
+            result["finished_at"] = datetime.now().isoformat(timespec="seconds")
             if token is not None:
                 _current_workflow.reset(token)
-        result = {
-            "service": service,
-            "status": "OK",
-            "started_at": started,
-            "finished_at": datetime.now().isoformat(timespec="seconds"),
-        }
-        session = hass.data[DOMAIN].get("last_check_alexa_session")
-        if (
-            service == SERVICE_CHECK_ALEXA_SESSION
-            and isinstance(session, dict)
-            and session is not previous_session
-            and (session.get("ok") is False or session.get("status") == "error")
-        ):
-            # The service deliberately catches session errors and produces a
-            # valid diagnostic report. Surface that failure, but allow fresh
-            # inventory and summaries to explain it rather than blocking them.
-            result.update(
-                status="ERROR",
-                failure_kind="report_error",
-                error="Alexa session check reported an error",
-            )
-        results.append(result)
+        result.update(status="OK", completed=True)
+        fresh = hass.data[DOMAIN].get(report_key)
+        if not isinstance(fresh, dict) or fresh is previous:
+            continue
+        # A returned diagnostic report remains useful to the downstream
+        # checks even when it records a blocked preview or a session error.
+        status = str(fresh.get("status") or "").lower()
+        if status:
+            result["report_status"] = status
+        if status in {"blocked", "skipped"}:
+            result["status"] = status.upper()
+            if fresh.get("reason"):
+                result["reason"] = fresh["reason"]
+        elif status in {"error", "failed"} or fresh.get("ok") is False:
+            result.update(status="ERROR", failure_kind="report_error", error=f"{service} reported an error")
 
     report = _workflow_report(results)
     path = await client.async_write_report(SERVICE_RUN_VOICE_READY_CHECK, report, output_dir)

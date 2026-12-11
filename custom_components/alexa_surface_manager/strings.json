@@ -5,12 +5,12 @@
         "title": "Alexa Surface Manager",
         "description": "Configure Alexa cloud diagnostics and repair tooling. The integration is report-only unless an explicit write service is called with confirmation.",
         "data": {
-          "account": "Alexa account label",
+          "account": "Alexa Media Player account email",
           "output_dir": "Report output directory",
           "room_name_map": "Room name map JSON"
         },
         "data_description": {
-          "account": "Optional label used to distinguish accounts in reports.",
+          "account": "Leave blank for one account. Otherwise enter the full email matching exactly one Alexa Media Player entry.",
           "output_dir": "Directory below the Home Assistant config folder where JSON reports are written.",
           "room_name_map": "Optional JSON object used to normalize Alexa room names, for example mapping \"Camera da letto\" to \"Camera\"."
         }

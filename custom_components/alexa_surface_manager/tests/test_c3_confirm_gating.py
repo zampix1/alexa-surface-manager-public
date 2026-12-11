@@ -166,6 +166,7 @@ class DictRegistry:
 class FakeCall:
     def __init__(self, data: dict) -> None:
         self.data = data
+        self.context = types.SimpleNamespace(user_id=None)
 
 
 def _make() -> tuple[FakeHass, FakeClient, str, dict]:
