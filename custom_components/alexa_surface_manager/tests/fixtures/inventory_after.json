@@ -1,0 +1,80 @@
+{
+  "endpoints": [
+    {
+      "entity_id": "light.fixture_desk",
+      "endpoint_id_masked": "sha1:endpoint-lampada",
+      "name": "Lampada Demo Principale",
+      "manufacturer": "Home Assistant",
+      "description": "HA light",
+      "model": "light",
+      "display_categories": ["LIGHT"],
+      "capabilities": ["Alexa.PowerController"]
+    },
+    {
+      "endpoint_id_masked": "sha1:endpoint-faretti",
+      "name": "Faretti Cucina",
+      "manufacturer": "Home Assistant",
+      "description": "New Shelly wrapper",
+      "model": "light",
+      "display_categories": ["LIGHT"],
+      "capabilities": ["Alexa.PowerController", "Alexa.BrightnessController"]
+    },
+    {
+      "entity_id": "light.nuova_striscia",
+      "endpoint_id_masked": "sha1:endpoint-new",
+      "name": "Nuova Striscia",
+      "manufacturer": "Home Assistant",
+      "description": "Added light",
+      "model": "light",
+      "display_categories": ["LIGHT"],
+      "capabilities": ["Alexa.PowerController"]
+    }
+  ],
+  "groups": [
+    {
+      "group_id_masked": "sha1:room-salotto",
+      "name": "Soggiorno",
+      "member_count": 1,
+      "child_group_count": 0,
+      "power_state": "ON",
+      "devices_on": 1,
+      "devices_off": 0,
+      "devices_unknown": 0
+    },
+    {
+      "group_id_masked": "sha1:room-cucina",
+      "name": "Cucina",
+      "member_count": 2,
+      "child_group_count": 0,
+      "power_state": "PARTIALLY_ON",
+      "devices_on": 1,
+      "devices_off": 1,
+      "devices_unknown": 0
+    }
+  ],
+  "members": [
+    {
+      "group_id_masked": "sha1:room-salotto",
+      "group_name": "Soggiorno",
+      "member_id_masked": "sha1:endpoint-lampada",
+      "member_name": "Lampada Demo Principale",
+      "manufacturer": "Home Assistant",
+      "entity_id": "light.fixture_desk"
+    },
+    {
+      "group_id_masked": "sha1:room-cucina",
+      "group_name": "Cucina",
+      "member_id_masked": "sha1:endpoint-faretti",
+      "member_name": "Faretti Cucina",
+      "manufacturer": "Home Assistant"
+    },
+    {
+      "group_id_masked": "sha1:room-cucina",
+      "group_name": "Cucina",
+      "member_id_masked": "sha1:endpoint-new",
+      "member_name": "Nuova Striscia",
+      "manufacturer": "Home Assistant",
+      "entity_id": "light.nuova_striscia"
+    }
+  ]
+}

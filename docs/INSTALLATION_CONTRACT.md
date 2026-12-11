@@ -1,0 +1,135 @@
+# Installation contract
+
+These requirements apply to the unreleased beta candidate.
+See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
+
+## 1. Required
+
+| Requirement | Why | Failure behavior if missing |
+|---|---|---|
+| Home Assistant with config-entry + custom-panel support. No minimum version has been formally verified yet (tracked blocker P0-1); the integration is developed and run against a current 2026 release. | Uses `async_forward_entry_setups`, config entries, HTTP views, sidebar panels. | Old HA cores fail at setup with an HA import/attribute error. Not supported. |
+| **Alexa Media Player (AMP)** custom integration installed | `manifest.json` declares `alexa_media` as a dependency; the `alexapy` library arrives via AMP's requirements. | HA refuses to set up Alexa Surface Manager (dependency resolution error, config flow unavailable). No crash loop. |
+| **AMP configured and logged in** (valid Alexa session) | Alexa Surface Manager has **no standalone Amazon login**. It reuses AMP's stored session cookies read-only. | Setup still succeeds (by design — see §4B). Every Alexa-touching service fails with an explicit, sanitized error telling you to re-authenticate AMP. |
+| **Administrator HA account** | Adding the config entry (HA core), the sidebar panel (`require_admin`), and all panel API endpoints (enforced per-request) require admin. Mutating services should only be run by an admin after reviewing a dry-run. | Non-admin panel/API requests are rejected with 401 (`test_panel_admin_gate`). |
+
+## 2. Supported installation path
+
+1. Install and log in **Alexa Media Player** first; verify it works.
+2. Copy `custom_components/alexa_surface_manager/` into `<config>/custom_components/`.
+3. Restart Home Assistant.
+4. Settings → Devices & Services → Add integration → **Alexa Surface Manager**.
+   All fields are optional:
+   - `account`: leave empty for the supported single-account setup (see §5).
+   - `output_dir`: report directory, default `alexa_surface_manager` (under `<config>`).
+   - `room_name_map`: JSON object; invalid JSON is rejected in the form with
+     no entry created (`config_flow.py`).
+5. Done. Setup registers the sidebar panel, HTTP views, 60 services and two
+   diagnostic entity platforms. It performs **no Alexa call, no login, no
+   mutation and creates no files or directories** (`test_r1b_install_lifecycle`).
+
+Only one config entry is allowed (single-instance guard, `test_s4b3b_import_flow`).
+
+Legacy YAML setup (`alexa_surface_manager:` in `configuration.yaml`) still works and is
+covered by tests, but the config entry is the supported path. When both exist,
+YAML is ignored safely: platforms are not loaded twice and entry options win
+(`async_setup` duplicate guard, `test_s4b3b_import_flow`).
+
+## 3. Optional
+
+| Item | Role when present | When absent |
+|---|---|---|
+| `alexa.yaml` | Audited/edited by the YAML exposure workflow (AASKA/HAASKA-style Smart Home config). | Setup unaffected. YAML services fail with an explicit "Alexa YAML `<path>` does not exist" error. **Never created automatically.** The full analysis currently reports missing YAML steps and skips dependent summaries. Start with inventory and individual audits. |
+| HAASKA / AASKA skill | Its endpoints appear under the `Home Assistant` manufacturer filter in reports. | Nothing blocks; unrelated functionality unaffected (no code dependency). |
+| `<output_dir>/ignore.yaml` | Ignore policy consumed by audits. | Loaders report `exists: false`; created only by an explicit, confirmed `apply_policy` run. |
+| `<output_dir>/semantic_devices.yaml` | Semantic device policy. | Same as above (`apply_semantic_policy`). |
+| Native-bridge / report workflows | Dry-run planning tools. | Purely opt-in services. |
+
+## 4. Expected failure behavior and recovery
+
+**A. AMP not installed.** HA cannot resolve the `alexa_media` dependency: the
+integration does not load and the config flow cannot start. No crash loop, no
+half-registered panel. *Recovery:* install and configure AMP, restart HA.
+
+**B. AMP installed but session unavailable/expired.** Setup intentionally
+succeeds so the integration can recover without a reinstall. At service time
+the client fails closed:
+
+- No session cookies at all → `Alexa session unavailable: no Alexa Media
+  Player session cookies were found. Re-authenticate Alexa Media Player and
+  retry.` (`test_s4a4`)
+- Expired/unauthorized session (HTTP 401/403 or GraphQL auth errors) →
+  `Alexa session expired or unauthorized during <operation>… Re-authenticate
+  Alexa Media Player and retry.` Messages carry only the operation, HTTP
+  status and a boolean — never tokens, cookies or response bodies (`test_s4a4`).
+- No mutation is attempted on a failed session (`test_s4a4`,
+  `test_s4a3_mutation_inventory_preconditions`).
+
+The session state is visible via the `check_alexa_session` service, the
+`sensor.alexa_surface_manager_session_status` sensor and the panel header.
+*Recovery:* re-login in AMP, then re-run `check_alexa_session`.
+
+**C. No AMP config entry (installed but never configured), or multiple
+entries without the `account` option.** Explicit service-time errors:
+`No alexa_media config entry found` / `Multiple alexa_media entries found;
+set account.` (`test_r1b_install_lifecycle`)
+
+**D. Invalid configuration/options.** The config and options flows validate
+`room_name_map` JSON and show a field error without creating an entry or any
+partial state (`test_r1b_install_lifecycle`).
+
+**E. Report paths.** The report directory is created only on the first report
+write, always under `<config>`; parent-traversal and absolute paths outside
+`<config>` are rejected (`test_report_write_containment`,
+`test_r1b_install_lifecycle`).
+
+**F. Throttling / transient Alexa errors.** Read-only calls retry a bounded
+number of times and raise sanitized errors; HTTP 429 is surfaced as throttling
+and never retried or misread as an auth failure (`test_s4a5`).
+
+## 5. Unsupported for this candidate
+
+- Installation without Alexa Media Player.
+- Multiple Alexa accounts. The `account` selector exists and disambiguation
+  errors are tested, but multi-account operation is unproven end-to-end.
+- Amazon regions/marketplaces other than the one AMP is logged into on the
+  test installation. Untested regions are unsupported.
+- Public exposure of the HA REST API or of the panel endpoints.
+- Unattended mutations. Preview and review changes first. Check each service
+  schema for its execution flags. Some actions accept only `execute`, while
+  others require both `execute` and `confirm`.
+- Clean installation on a second HA instance is pending (P0-1).
+
+The semantic model looks for the shared Matter/Shelly package by default.
+Supply the complete `package_paths` list to scan other wrappers as well.
+
+## 6. Lifecycle contract
+
+| Event | Behavior |
+|---|---|
+| Setup (entry or YAML) | Registers panel + 60 services once (idempotent flags); no network, no file writes (`test_r1b_install_lifecycle`). |
+| Reload / restart | Coordinator is rebuilt fresh; panel/services are not registered twice; entity unique IDs are stable (`test_s4b1b`, `test_r1b_install_lifecycle`). |
+| Unload | Entity platforms unload; the diagnostics coordinator's event listener is removed exactly once. On platform-unload failure unload reports failure and keeps state consistent (`test_s4b1a`). |
+| After unload | Services and the panel **remain registered** (HA-global singletons; HTTP views cannot be unregistered by HA design). They keep operating against the last client. This is a documented design property, not a bug. |
+| Entry removal / uninstall | **Nothing on disk is deleted.** There is deliberately no removal hook: reports, `alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml` all survive (`test_r1b_install_lifecycle`). No remote Alexa state is changed by uninstalling. |
+
+### Manual cleanup after uninstall
+
+1. Remove the integration entry in Settings → Devices & Services.
+2. Delete `<config>/custom_components/alexa_surface_manager/`.
+3. Optionally delete `<config>/alexa_surface_manager/` (reports + policy files). Review
+   first: reports contain unmasked device/room names and stay local.
+4. `alexa.yaml` belongs to your Smart Home skill setup, not to this
+   integration — do not delete it unless you know you no longer need it.
+5. Restart Home Assistant.
+
+## 7. Backup expectations
+
+- Before installing or upgrading: a standard HA backup (config directory)
+  covers the integration's **local** state — it keeps none outside `<config>`.
+  It does **not** undo remote Alexa discovery, endpoint/group deletion or other
+  Alexa-side mutations, which a config backup cannot reverse.
+- Before any `execute` mutation: keep the dry-run report (it is the rollback
+  input for `rollback_apply_report`), and let `apply_*` write its apply report
+  under the report directory.
+- The integration itself never touches HA backups, `.storage` (read-only
+  session lookup aside) or anything outside `<config>`.

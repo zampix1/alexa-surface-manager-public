@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Alexa Surface Manager",
+        "description": "Configure Alexa cloud diagnostics and repair tooling. The integration is report-only unless an explicit write service is called with confirmation.",
+        "data": {
+          "account": "Alexa account label",
+          "output_dir": "Report output directory",
+          "room_name_map": "Room name map JSON"
+        },
+        "data_description": {
+          "account": "Optional label used to distinguish accounts in reports.",
+          "output_dir": "Directory below the Home Assistant config folder where JSON reports are written.",
+          "room_name_map": "Optional JSON object used to normalize Alexa room names, for example mapping \"Camera da letto\" to \"Camera\"."
+        }
+      }
+    },
+    "error": {
+      "invalid_room_name_map": "Room name map must be valid JSON object text."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Alexa Surface Manager options",
+        "description": "Update report output and room name normalization.",
+        "data": {
+          "output_dir": "Report output directory",
+          "room_name_map": "Room name map JSON"
+        },
+        "data_description": {
+          "output_dir": "Directory below the Home Assistant config folder where JSON reports are written.",
+          "room_name_map": "Optional JSON object used to normalize Alexa room names."
+        }
+      }
+    },
+    "error": {
+      "invalid_room_name_map": "Room name map must be valid JSON object text."
+    }
+  }
+}

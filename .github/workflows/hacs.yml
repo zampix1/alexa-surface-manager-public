@@ -1,0 +1,30 @@
+name: HACS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  hacs:
+    name: HACS repository validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        # actions/checkout v7
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: HACS validation
+        # hacs/action main @ 2026-06-08
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
+        with:
+          category: integration
+          # The integration is distributed as a HACS *custom repository* during
+          # the planned public beta; it is not submitted to the HACS default
+          # store or to home-assistant/brands yet.
+          ignore: brands

@@ -1,0 +1,1899 @@
+refresh_inventory:
+  name: Refresh inventory
+  description: Read Alexa cloud endpoints, groups and memberships and write a sanitized report under /config/alexa_surface_manager.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+check_alexa_session:
+  name: Check Alexa session
+  description: Run a lightweight Alexa Smart Home query and write a session health report. Report-only; it never changes Alexa state.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+start_discovery:
+  name: Start discovery
+  description: Start Alexa smart-home discovery for an explicit skillId. Dry-run/report-only unless execute and confirm are both true.
+  fields:
+    skill_id:
+      name: Skill ID
+      description: Production AASKA/Home Assistant smart-home skill id. Required for execute; omitted calls write a blocked report.
+      selector:
+        text:
+    skill_stage:
+      name: Skill stage
+      description: Alexa skill stage.
+      default: LIVE
+      selector:
+        select:
+          options:
+            - LIVE
+            - DEVELOPMENT
+    request_id:
+      name: Request ID
+      description: Optional request id. A UUID is generated when omitted.
+      selector:
+        text:
+    pams_partner_id:
+      name: PAMS partner ID
+      description: Optional partner id if required by the target skill.
+      selector:
+        text:
+    execute:
+      name: Execute
+      description: False writes a dry-run/blocked report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm
+      description: Must be true together with execute to call Alexa discovery.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+diff_inventory:
+  name: Diff inventory
+  description: Compare two sanitized Alexa inventory reports, or the latest two inventory reports when paths are omitted.
+  fields:
+    before_path:
+      name: Before path
+      description: Optional path to the older inventory JSON report, relative to /config or absolute under /config.
+      example: alexa_surface_manager/inventory_20260704_011714.json
+      selector:
+        text:
+    after_path:
+      name: After path
+      description: Optional path to the newer inventory JSON report, relative to /config or absolute under /config.
+      example: alexa_surface_manager/inventory_20260704_011735.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_post_discovery_drift:
+  name: Build post-discovery drift
+  description: Compare the latest executed discovery report with the latest inventory diff and report whether a post-discovery drift check is missing or found changes. Report-only.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+export_report:
+  name: Export report
+  description: Export a JSON AlexaSurfaceManager report to CSV or Markdown under /config/alexa_surface_manager.
+  fields:
+    report_path:
+      name: Report path
+      description: Optional JSON report path, relative to /config or absolute under /config.
+      example: alexa_surface_manager/audit_alexa_to_ha_20260704_124945.json
+      selector:
+        text:
+    report_prefix:
+      name: Report prefix
+      description: Report prefix to use when report_path is omitted. The latest matching JSON report is exported.
+      default: audit_alexa_to_ha
+      selector:
+        text:
+    format:
+      name: Format
+      description: Export format.
+      default: csv
+      selector:
+        select:
+          options:
+            - csv
+            - markdown
+    sections:
+      name: Sections
+      description: Optional top-level list sections to export. Empty means all tabular sections.
+      default: []
+      selector:
+        object:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for export files and JSON export report.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+prune_reports:
+  name: Prune JSON reports
+  description: Report-only by default. Deletes old JSON reports only when execute and confirm are both true.
+  fields:
+    execute:
+      name: Execute
+      description: False performs a dry-run only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm delete
+      description: Must be true together with execute before any report file is deleted.
+      default: false
+      selector:
+        boolean:
+    keep_latest:
+      name: Keep latest per prefix
+      description: Always keep at least this many reports for every report prefix.
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    keep_days:
+      name: Keep days
+      description: Delete candidates must be older than this many days and beyond keep_latest.
+      default: 14
+      selector:
+        number:
+          min: 0
+          max: 365
+          mode: box
+    prefixes:
+      name: Prefixes
+      description: Optional list of report prefixes to evaluate. Empty means all JSON reports.
+      default: []
+      selector:
+        object:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+audit_alexa_yaml:
+  name: Audit Alexa YAML
+  description: Compare alexa.yaml smart_home filter/entity_config with Home Assistant state and current Alexa cloud inventory. Report-only; it never writes YAML.
+  fields:
+    yaml_path:
+      name: Alexa YAML path
+      description: YAML path under /config to audit.
+      default: alexa.yaml
+      example: alexa.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_alexa_yaml_plan:
+  name: Build Alexa YAML plan
+  description: Build conservative report-only YAML edit suggestions from an audit_alexa_yaml report. It never writes YAML.
+  fields:
+    report_path:
+      name: Audit report path
+      description: Optional audit_alexa_yaml JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/audit_alexa_yaml_20260704_181833.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_yaml_editor:
+  name: Build YAML editor
+  description: Build report-only editor rows from audit_alexa_yaml plus the latest YAML plan. It never writes YAML.
+  fields:
+    report_path:
+      name: Audit report path
+      description: Optional audit_alexa_yaml JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/audit_alexa_yaml_20260705_195550.json
+      selector:
+        text:
+    plan_report_path:
+      name: YAML plan report path
+      description: Optional build_alexa_yaml_plan JSON report path. If omitted, the latest report in output_dir is used when available.
+      example: alexa_surface_manager/build_alexa_yaml_plan_20260705_195551.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_yaml_cleanup_plan:
+  name: Build YAML cleanup plan
+  description: Promote missing-HA-entity cleanup actions from a build_alexa_yaml_plan report into an applyable YAML plan. It never writes YAML.
+  fields:
+    report_path:
+      name: Alexa YAML plan report path
+      description: Optional build_alexa_yaml_plan JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_alexa_yaml_plan_20260705_152609.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_semantic_yaml_plan:
+  name: Build semantic YAML plan
+  description: Convert build_semantic_device_model suggestions into guarded YAML edit buckets. It never writes YAML.
+  fields:
+    report_path:
+      name: Semantic model report path
+      description: Optional build_semantic_device_model JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_semantic_device_model_20260705_132515.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_approved_yaml_plan:
+  name: Build approved YAML plan
+  description: Persist explicitly selected yaml_* actions as safe_actions in a new YAML plan report. It never writes YAML.
+  fields:
+    report_path:
+      name: Source YAML plan path
+      description: Optional build_semantic_yaml_plan or build_alexa_yaml_plan JSON report path. If omitted, the latest build_semantic_yaml_plan report in output_dir is used.
+      example: alexa_surface_manager/build_semantic_yaml_plan_20260705_135527.json
+      selector:
+        text:
+    actions:
+      name: Approved YAML actions
+      description: Selected yaml_* action objects to promote into safe_actions.
+      selector:
+        object:
+    approval_note:
+      name: Approval note
+      description: Short note stored in the approved plan report.
+      default: panel_selected_yaml_actions
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+render_alexa_yaml:
+  name: Render Alexa YAML
+  description: Render a normalized smart_home.entity_config YAML preview from an audit_alexa_yaml report. Report-only; it never writes YAML.
+  fields:
+    report_path:
+      name: Audit report path
+      description: Optional audit_alexa_yaml JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/audit_alexa_yaml_20260705_000314.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+render_semantic_policy:
+  name: Render semantic policy
+  description: Render a normalized semantic_devices.yaml preview from a build_semantic_device_model report. Report-only; it never writes YAML.
+  fields:
+    report_path:
+      name: Semantic model report path
+      description: Optional build_semantic_device_model JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_semantic_device_model_20260705_144153.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+apply_semantic_policy:
+  name: Apply semantic policy
+  description: Apply rendered semantic_devices.yaml from a render_semantic_policy report. Dry-run by default; execute requires confirm and creates a backup before writing.
+  fields:
+    report_path:
+      name: Render semantic policy report path
+      description: Optional render_semantic_policy JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/render_semantic_policy_20260705_145938.json
+      selector:
+        text:
+    semantic_policy_path:
+      name: Semantic policy path
+      description: Optional target YAML policy path under /config. If omitted, semantic_devices.yaml in the integration's configured data directory is used.
+      example: alexa_surface_manager/semantic_devices.yaml
+      selector:
+        text:
+    execute:
+      name: Execute
+      description: False writes a dry-run apply report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm write
+      description: Must be true together with execute to create a backup and write semantic_devices.yaml.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_voice_ready_report:
+  name: Build voice ready report
+  description: Aggregate the latest audit, YAML, policy, semantic and voice-command reports into one voice-readiness status. Report-only; it never calls Alexa or writes YAML.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_attention_report:
+  name: Build attention report
+  description: Build a prioritized next-actions report from the latest voice-ready aggregate. Report-only; it never calls Alexa or writes YAML.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+run_voice_ready_check:
+  name: Run voice ready check
+  description: Refresh the main report-only audits, then rebuild the voice-ready and attention aggregate reports. It never writes YAML or changes Alexa rooms.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+apply_alexa_yaml_plan:
+  name: Apply Alexa YAML plan
+  description: Apply safe actions from a build_alexa_yaml_plan, build_semantic_yaml_plan or build_approved_yaml_plan report. Dry-run by default; execute requires confirm and creates a backup before writing.
+  fields:
+    report_path:
+      name: YAML plan path
+      description: Optional build_alexa_yaml_plan, build_semantic_yaml_plan or build_approved_yaml_plan JSON report path. If omitted, the newest build_approved_yaml_plan or build_alexa_yaml_plan report in output_dir is used.
+      example: alexa_surface_manager/build_alexa_yaml_plan_20260704_182600.json
+      selector:
+        text:
+    expected_source_hash:
+      name: Expected source hash
+      description: Optional SHA-256 of the exact plan report you approved. Run this service once in dry-run (execute off) and copy recommended_expected_source_hash from the report here. If set and the selected report does not match, the apply is refused before any write.
+      selector:
+        text:
+    yaml_path:
+      name: Alexa YAML path
+      description: Optional YAML path under /config. Defaults to the source_yaml_path stored in the plan, then alexa.yaml.
+      default: ""
+      selector:
+        text:
+    actions:
+      name: Selected YAML actions
+      description: Optional list of selected yaml_* action objects to apply instead of the plan safe_actions. Used by the panel for targeted dry-runs.
+      default: []
+      selector:
+        object:
+    max_actions:
+      name: Max actions
+      description: Hard cap on safe YAML actions processed from the plan.
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 200
+          mode: box
+    execute:
+      name: Execute
+      description: False writes a dry-run apply report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm write
+      description: Must be true together with execute to create a backup and write alexa.yaml.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+list_rooms:
+  name: List rooms
+  description: Export Alexa rooms/groups with member devices, duplicate room names and empty groups.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_room_membership_editor:
+  name: Build room membership editor
+  description: Build a room-to-endpoint membership matrix with removable-membership action payloads. Report-only; it never changes Alexa rooms.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+audit_complex_devices:
+  name: Audit complex devices
+  description: Report duplicate logical devices exposed by Home Assistant plus external skills and color-capable endpoints that need a room policy.
+  fields:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+validate_semantic_policy:
+  name: Validate semantic policy
+  description: Validate semantic_devices.yaml master/feature declarations in the integration's configured data directory. Report-only; it never writes YAML or changes Alexa rooms.
+  fields:
+    semantic_policy_path:
+      name: Semantic policy path
+      description: Optional YAML policy path under /config to validate. If omitted, semantic_devices.yaml in the integration's configured data directory is used.
+      example: alexa_surface_manager/semantic_devices.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_semantic_device_model:
+  name: Build semantic device model
+  description: Build the HA semantic model for Shelly-powered smart lights and evaluate Alexa exposure rules. Report-only; it never writes YAML or changes Alexa rooms.
+  fields:
+    yaml_path:
+      name: Alexa YAML path
+      description: YAML path under /config to evaluate for exposure rules.
+      default: alexa.yaml
+      selector:
+        text:
+    scripts_path:
+      name: Scripts YAML path
+      description: Scripts YAML path under /config used to resolve master wrapper script references.
+      default: scripts.yaml
+      selector:
+        text:
+    semantic_policy_path:
+      name: Semantic policy path
+      description: Optional YAML policy under /config with explicit master/feature semantic devices. If omitted, semantic_devices.yaml in the integration's configured data directory is used.
+      example: alexa_surface_manager/semantic_devices.yaml
+      selector:
+        text:
+    package_paths:
+      name: Semantic package paths
+      description: Package YAML paths under /config. By default only the shared Matter/Shelly package is checked. List all package paths explicitly to include other wrappers.
+      default: []
+      selector:
+        object:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_master_feature_wizard:
+  name: Build master feature wizard
+  description: Build a guided report for Shelly master lights plus Matter/Tuya/Zigbee/SP511E feature entities from the semantic model. Report-only.
+  fields:
+    report_path:
+      name: Semantic model report path
+      description: Optional build_semantic_device_model JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_semantic_device_model_20260705_185928.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_master_feature_create_plan:
+  name: Build master feature create plan
+  description: Build a report-only creation plan for a new Shelly master light plus Matter/Tuya/Zigbee/SP511E feature entity, including package, alexa.yaml and semantic policy snippets.
+  fields:
+    name:
+      name: Voice name
+      description: Friendly name for the master light exposed to Alexa.
+      example: Lampada Scrivania Studio
+      selector:
+        text:
+    master_entity:
+      name: Master entity
+      description: New or existing Home Assistant light entity that should become the only voice endpoint.
+      example: light.lampada_scrivania_studio
+      selector:
+        text:
+    power_entity:
+      name: Power entity
+      description: Shelly switch/light entity that physically powers the smart bulb or controller.
+      example: switch.shelly1pmminig3_aabbccddeeff_lampada_scrivania_studio_switch_0
+      selector:
+        text:
+    feature_entity:
+      name: Feature entity
+      description: Smart light/controller entity that provides brightness, CCT or RGB features.
+      example: light.example_rgbtw
+      selector:
+        text:
+    area:
+      name: Area
+      description: Optional Home Assistant/Alexa room name for documentation and semantic policy.
+      example: Studio
+      selector:
+        text:
+    supported_features:
+      name: Supported features
+      description: Optional explicit feature list. If empty, the service infers features from the feature entity attributes.
+      default: []
+      selector:
+        select:
+          multiple: true
+          options:
+            - brightness
+            - color_temperature
+            - color
+    verified_matter:
+      name: Controllo Matter verificato
+      description: Genera azioni che verificano la disponibilità e aggiornano lo stato attraverso il servizio interno. Richiede una luce di funzione registrata da Matter e il collegamento dichiarato nella policy semantica.
+      default: false
+      selector:
+        boolean:
+    display_category:
+      name: Alexa display category
+      description: Alexa display category for the generated entity_config.
+      default: LIGHT
+      selector:
+        text:
+    package_path:
+      name: Package path
+      description: Package YAML path under /config where the template light snippet should be appended manually.
+      default: packages/matter_shelly_master_lights.yaml
+      selector:
+        text:
+    yaml_path:
+      name: Alexa YAML path
+      description: alexa.yaml path under /config.
+      default: alexa.yaml
+      selector:
+        text:
+    semantic_policy_path:
+      name: Semantic policy path
+      description: Optional semantic_devices.yaml path under /config. If omitted, semantic_devices.yaml in the integration's configured data directory is used.
+      example: alexa_surface_manager/semantic_devices.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_native_discovery_preview:
+  name: Build native discovery preview
+  description: Build a report-only Alexa Smart Home Discover.Response preview from alexa.yaml and current Home Assistant states. It does not expose a skill endpoint or call Alexa.
+  fields:
+    yaml_path:
+      name: Alexa YAML path
+      description: alexa.yaml path under /config used to select candidate endpoints and metadata.
+      default: alexa.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_native_readiness_report:
+  name: Build native readiness report
+  description: Build a report-only native Smart Home bridge readiness summary from the latest native discovery preview, including blockers, compatibility warnings and directive handlers to implement.
+  fields:
+    report_path:
+      name: Native discovery preview report path
+      description: Optional build_native_discovery_preview JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_native_discovery_preview_20260705_233457.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_native_state_report_preview:
+  name: Build native state report preview
+  description: Build a report-only Alexa Smart Home state/property preview from the latest native discovery preview and current Home Assistant states.
+  fields:
+    report_path:
+      name: Native discovery preview report path
+      description: Optional build_native_discovery_preview JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_native_discovery_preview_20260705_233457.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_native_directive_plan:
+  name: Build native directive plan
+  description: Build a report-only native Smart Home directive implementation matrix from the latest native discovery preview, including handler names, state providers and Home Assistant service-call templates.
+  fields:
+    report_path:
+      name: Native discovery preview report path
+      description: Optional build_native_discovery_preview JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_native_discovery_preview_20260705_233457.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_native_handler_fixtures:
+  name: Build native handler fixtures
+  description: Build report-only Alexa directive fixtures from the latest native directive plan, including sample requests, expected Home Assistant service calls and response skeletons.
+  fields:
+    report_path:
+      name: Native directive plan report path
+      description: Optional build_native_directive_plan JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_native_directive_plan_20260705_235942.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_native_dispatch_dry_run:
+  name: Build native dispatch dry-run
+  description: Validate native handler fixtures through the planned dispatch shape without executing Home Assistant service calls.
+  fields:
+    report_path:
+      name: Native handler fixtures report path
+      description: Optional build_native_handler_fixtures JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_native_handler_fixtures_20260706_000509.json
+      selector:
+        text:
+    state_report_path:
+      name: Native state report path
+      description: Optional build_native_state_report_preview JSON report path used to resolve context properties. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_native_state_report_preview_20260706_000509.json
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+audit_alexa_to_ha:
+  name: Audit Alexa to HA
+  description: Build a room-first Alexa report and compare each member with the mapped Home Assistant area/entity registry. It never applies changes.
+  fields:
+    domains:
+      name: Domains
+      description: HA domains to evaluate. Empty means all HA domains; external Alexa/skill endpoints are controlled by include_external.
+      default: []
+      selector:
+        select:
+          multiple: true
+          options:
+            - light
+            - switch
+            - cover
+            - climate
+            - fan
+            - sensor
+            - binary_sensor
+            - lock
+            - media_player
+    manufacturer:
+      name: Manufacturer
+      description: Optional Alexa manufacturer filter. Leave empty to audit all manufacturers.
+      default: ""
+      selector:
+        text:
+    include_external:
+      name: Include external endpoints
+      description: Include non-Home Assistant endpoints such as Ring, Matter, Tuya, Alexa native and vendor skills.
+      default: true
+      selector:
+        boolean:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for intentionally roomless endpoints. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_room_sync_plan:
+  name: Build room sync plan
+  description: Build one bidirectional room/area sync plan from Alexa room membership and HA area registry. It never applies changes.
+  fields:
+    domains:
+      name: Domains
+      description: HA domains to evaluate.
+      default:
+        - light
+        - switch
+        - cover
+        - climate
+      selector:
+        select:
+          multiple: true
+          options:
+            - light
+            - switch
+            - cover
+            - climate
+            - fan
+            - sensor
+            - binary_sensor
+            - lock
+            - media_player
+    manufacturer:
+      name: Manufacturer
+      description: Optional Alexa manufacturer filter. Empty means Home Assistant when include_external is false, all manufacturers when include_external is true.
+      default: ""
+      selector:
+        text:
+    include_external:
+      name: Include external endpoints
+      description: Include external Alexa/skill endpoints as manual-review room policy actions.
+      default: false
+      selector:
+        boolean:
+    include_empty_groups:
+      name: Include empty groups
+      description: Include empty Alexa groups as manual-review delete-group actions.
+      default: false
+      selector:
+        boolean:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for intentionally roomless endpoints. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_room_assignment_editor:
+  name: Build room assignment editor
+  description: Build endpoint-centric room assignment rows with current Alexa rooms, desired HA-derived room and selected add/remove-room actions. Report-only; it never applies changes.
+  fields:
+    domains:
+      name: Domains
+      description: HA domains to evaluate.
+      default:
+        - light
+        - switch
+        - cover
+        - climate
+      selector:
+        select:
+          multiple: true
+          options:
+            - light
+            - switch
+            - cover
+            - climate
+            - fan
+            - sensor
+            - binary_sensor
+            - lock
+            - media_player
+    manufacturer:
+      name: Manufacturer
+      description: Optional Alexa manufacturer filter. Empty means Home Assistant when include_external is false, all manufacturers when include_external is true.
+      default: ""
+      selector:
+        text:
+    include_external:
+      name: Include external endpoints
+      description: Include external Alexa/skill endpoints as review-only room assignment rows.
+      default: false
+      selector:
+        boolean:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for homeless endpoints and external room overrides. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_repair_plan:
+  name: Build repair plan
+  description: Build one diagnostic plan with sanitized Alexa snapshot, HA/Alexa area drift, room membership repairs, ghosts, duplicates, homeless endpoints and naming warnings. It never applies changes.
+  fields:
+    physical_changes:
+      name: Correzioni fisiche confermate
+      description: Optional explicit requests to correct a room mapping, assign device areas, create a HA floor, create empty Alexa groups or adopt one supported HA entity through an already configured Smart Home event API. Produces a 15-minute preview only; omitted for normal diagnostics.
+      selector:
+        object:
+    domains:
+      name: Domains
+      description: HA domains to evaluate.
+      default:
+        - light
+        - switch
+        - cover
+        - climate
+      selector:
+        select:
+          multiple: true
+          options:
+            - light
+            - switch
+            - cover
+            - climate
+            - fan
+            - sensor
+            - binary_sensor
+    manufacturer:
+      name: Manufacturer
+      description: Alexa manufacturer filter. Use Home Assistant for AASKA/haaska endpoints.
+      default: Home Assistant
+      selector:
+        text:
+    include_snapshot:
+      name: Include snapshot
+      description: Include sanitized endpoint, group, membership and HA area snapshots in the report.
+      default: true
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+apply_repair_plan:
+  name: Apply repair plan
+  description: Apply supported suggested actions from a build_repair_plan report. Dry-run by default; delete actions are blocked unless explicitly allowed.
+  fields:
+    expected_source_hash:
+      name: Hash del piano revisionato
+      description: SHA256 of the exact reviewed plan; mandatory when executing physical corrections.
+      selector:
+        text:
+    plan_path:
+      name: Plan path
+      description: Path to a build_repair_plan JSON report. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_repair_plan_20260704_020502.json
+      selector:
+        text:
+    report_path:
+      name: Report path
+      description: Alias for plan_path.
+      selector:
+        text:
+    sections:
+      name: Sections
+      description: Finding sections to apply. Physical corrections require only physical_changes explicitly; empty selects normal diagnostic sections.
+      default: []
+      selector:
+        select:
+          multiple: true
+          options:
+            - physical_changes
+            - room_membership
+            - ha_area_suggestions
+            - orphan_home_assistant_endpoints
+            - homeless_endpoints
+            - duplicate_endpoint_names
+            - duplicate_group_names
+            - name_warnings
+            - missing_alexa_groups
+    max_actions:
+      name: Max actions
+      description: Hard cap on actions processed from the plan.
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+    allow_delete:
+      name: Allow delete
+      description: Permit delete_endpoint actions from the plan. False blocks deletes even when execute is true.
+      default: false
+      selector:
+        boolean:
+    execute:
+      name: Execute
+      description: False writes a dry-run apply report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm
+      description: Required explicit confirmation to apply the plan. Execute is rejected unless confirm is true.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_autofix_plan:
+  name: Build autofix plan
+  description: Build a guided apply plan from a repair plan, split into safe actions, manual-review actions and blocked destructive actions.
+  fields:
+    plan_path:
+      name: Repair plan path
+      description: Path to a build_repair_plan JSON report. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_repair_plan_20260704_020502.json
+      selector:
+        text:
+    report_path:
+      name: Report path
+      description: Alias for plan_path.
+      selector:
+        text:
+    include_delete_groups:
+      name: Include delete groups
+      description: Put empty-group delete suggestions in manual review instead of blocking them.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+apply_autofix_plan:
+  name: Apply autofix plan
+  description: Apply safe actions from a build_autofix_plan report. Dry-run by default; manual review and group deletes require explicit flags.
+  fields:
+    plan_path:
+      name: Autofix plan path
+      description: Path to a build_autofix_plan JSON report. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_autofix_plan_20260704_020802.json
+      selector:
+        text:
+    report_path:
+      name: Report path
+      description: Alias for plan_path.
+      selector:
+        text:
+    include_manual_review:
+      name: Include manual review
+      description: Also process actions marked for manual review.
+      default: false
+      selector:
+        boolean:
+    allow_delete_groups:
+      name: Allow delete groups
+      description: Permit empty-group delete actions when execute is true.
+      default: false
+      selector:
+        boolean:
+    max_actions:
+      name: Max actions
+      description: Hard cap on actions processed from the autofix plan.
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+    execute:
+      name: Execute
+      description: False writes a dry-run apply report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm
+      description: Required explicit confirmation to apply the plan, including group deletes. Execute is rejected unless confirm is true.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+rollback_apply_report:
+  name: Roll back apply report
+  description: Run rollback actions stored or reconstructed from an apply_repair_plan report. Dry-run by default; only successful executed source actions are eligible.
+  fields:
+    plan_path:
+      name: Apply report path
+      description: Path to an apply_repair_plan JSON report. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/apply_repair_plan_20260704_021045.json
+      selector:
+        text:
+    report_path:
+      name: Report path
+      description: Alias for plan_path.
+      selector:
+        text:
+    sections:
+      name: Sections
+      description: Source apply result sections to roll back. Empty means all sections.
+      default: []
+      selector:
+        select:
+          multiple: true
+          options:
+            - room_membership
+            - ha_area_suggestions
+            - orphan_home_assistant_endpoints
+            - homeless_endpoints
+            - duplicate_endpoint_names
+            - duplicate_group_names
+            - name_warnings
+            - missing_alexa_groups
+    max_actions:
+      name: Max actions
+      description: Hard cap on rollback actions processed from the apply report.
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+    execute:
+      name: Execute
+      description: False writes a dry-run rollback report only.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+rename_endpoint:
+  name: Rename endpoint
+  description: Rename an Alexa endpoint through private GraphQL setEndpointFriendlyName. Dry-run by default.
+  fields:
+    entity_id:
+      name: Home Assistant entity ID
+      example: light.striscia_led_esempio
+      selector:
+        text:
+    name:
+      name: Alexa endpoint name
+      example: Striscia LED Esempio
+      selector:
+        text:
+    endpoint_id:
+      name: Alexa endpoint ID
+      description: Raw Alexa Endpoint.id. Prefer entity_id or name when possible.
+      selector:
+        text:
+    manufacturer:
+      name: Manufacturer
+      example: Home Assistant
+      selector:
+        text:
+    new_name:
+      name: New name
+      required: true
+      example: Striscia LED Esempio
+      selector:
+        text:
+    expected_current_name:
+      name: Expected current name
+      description: Abort if the matched endpoint current name is different.
+      selector:
+        text:
+    execute:
+      name: Execute
+      description: False writes a dry-run report only.
+      default: false
+      selector:
+        boolean:
+    allow_multiple:
+      name: Allow multiple
+      default: false
+      selector:
+        boolean:
+
+rename_group:
+  name: Rename group
+  description: Rename an Alexa room/group through private GraphQL updateDeviceGroup. Dry-run by default.
+  fields:
+    group_name:
+      name: Group name
+      example: Camera da letto
+      selector:
+        text:
+    group_id:
+      name: Group ID
+      description: Raw Alexa DeviceGroup.id. Prefer group_name when possible.
+      selector:
+        text:
+    new_name:
+      name: New name
+      required: true
+      example: Camera
+      selector:
+        text:
+    expected_current_name:
+      name: Expected current name
+      description: Abort if the matched group current name is different.
+      selector:
+        text:
+    execute:
+      name: Execute
+      description: False writes a dry-run report only.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+delete_group:
+  name: Delete group
+  description: Delete an empty Alexa room/group. Dry-run by default; execute requires confirm and expected_current_name, and non-empty groups are skipped.
+  fields:
+    group_name:
+      name: Group name
+      example: Vecchia stanza vuota
+      selector:
+        text:
+    group_id:
+      name: Group ID
+      description: Raw Alexa DeviceGroup.id. Prefer group_name when possible.
+      selector:
+        text:
+    expected_current_name:
+      name: Expected current name
+      description: Required when execute is true.
+      selector:
+        text:
+    execute:
+      name: Execute
+      description: False writes a dry-run report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm delete
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+add_endpoint_to_group:
+  name: Add endpoint to group
+  description: Add an Alexa endpoint to a room/group. Dry-run by default.
+  fields:
+    group_name:
+      name: Group name
+      example: Sala da pranzo
+      selector:
+        text:
+    group_id:
+      name: Group ID
+      selector:
+        text:
+    entity_id:
+      name: Home Assistant entity ID
+      selector:
+        text:
+    name:
+      name: Alexa endpoint name
+      selector:
+        text:
+    endpoint_id:
+      name: Alexa endpoint ID
+      selector:
+        text:
+    manufacturer:
+      name: Manufacturer
+      selector:
+        text:
+    execute:
+      name: Execute
+      default: false
+      selector:
+        boolean:
+    allow_multiple:
+      name: Allow multiple endpoints
+      default: false
+      selector:
+        boolean:
+
+remove_endpoint_from_group:
+  name: Remove endpoint from group
+  description: Remove an Alexa endpoint from a room/group without deleting it. Dry-run by default.
+  fields:
+    group_name:
+      name: Group name
+      example: Sala da pranzo
+      selector:
+        text:
+    group_id:
+      name: Group ID
+      selector:
+        text:
+    entity_id:
+      name: Home Assistant entity ID
+      selector:
+        text:
+    name:
+      name: Alexa endpoint name
+      selector:
+        text:
+    endpoint_id:
+      name: Alexa endpoint ID
+      selector:
+        text:
+    manufacturer:
+      name: Manufacturer
+      selector:
+        text:
+    execute:
+      name: Execute
+      default: false
+      selector:
+        boolean:
+    allow_multiple:
+      name: Allow multiple endpoints
+      default: false
+      selector:
+        boolean:
+
+delete_endpoint:
+  name: Delete endpoint
+  description: Delete an Alexa endpoint by legacy applianceId. Dry-run by default; execute requires confirm and expected_current_name.
+  fields:
+    entity_id:
+      name: Home Assistant entity ID
+      selector:
+        text:
+    name:
+      name: Alexa endpoint name
+      selector:
+        text:
+    endpoint_id:
+      name: Alexa endpoint ID
+      selector:
+        text:
+    manufacturer:
+      name: Manufacturer
+      selector:
+        text:
+    expected_current_name:
+      name: Expected current name
+      required: true
+      description: Required when execute is true.
+      selector:
+        text:
+    execute:
+      name: Execute
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm delete
+      default: false
+      selector:
+        boolean:
+    allow_multiple:
+      name: Allow multiple
+      default: false
+      selector:
+        boolean:
+
+sync_rooms_from_ha_areas:
+  name: Sync rooms from HA areas
+  description: Compare HA entity/device areas with Alexa rooms and optionally add/remove room memberships. Dry-run by default.
+  fields:
+    domains:
+      name: Domains
+      description: HA domains to evaluate.
+      default:
+        - light
+        - switch
+        - cover
+        - climate
+      selector:
+        select:
+          multiple: true
+          options:
+            - light
+            - switch
+            - cover
+            - climate
+            - fan
+            - sensor
+            - binary_sensor
+    manufacturer:
+      name: Manufacturer
+      description: Alexa manufacturer filter. Use Home Assistant for AASKA/haaska endpoints.
+      default: Home Assistant
+      selector:
+        text:
+    remove_wrong_groups:
+      name: Remove wrong groups
+      description: Also remove endpoints from other Alexa rooms whose name matches an HA area.
+      default: false
+      selector:
+        boolean:
+    execute:
+      name: Execute
+      description: False writes a dry-run report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm
+      description: Required explicit confirmation to apply room membership changes. Execute is rejected unless confirm is true.
+      default: false
+      selector:
+        boolean:
+    max_actions:
+      name: Max actions
+      description: Hard cap on room membership operations applied when execute is true.
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+suggest_ha_areas_from_alexa:
+  name: Suggest HA areas from Alexa
+  description: Build a report comparing Alexa room membership with HA entity/device areas. It never writes HA registry changes.
+  fields:
+    domains:
+      name: Domains
+      description: HA domains to evaluate.
+      default:
+        - light
+        - switch
+        - cover
+        - climate
+      selector:
+        select:
+          multiple: true
+          options:
+            - light
+            - switch
+            - cover
+            - climate
+            - fan
+            - sensor
+            - binary_sensor
+    manufacturer:
+      name: Manufacturer
+      description: Alexa manufacturer filter. Use Home Assistant for AASKA/haaska endpoints.
+      default: Home Assistant
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+apply_ha_area_suggestions:
+  name: Apply HA area suggestions
+  description: Apply area updates from a suggest_ha_areas_from_alexa report. Dry-run by default; execute requires confirm.
+  fields:
+    report_path:
+      name: Report path
+      description: Optional suggest_ha_areas_from_alexa JSON report path. If omitted, the latest report is used.
+      example: alexa_surface_manager/suggest_ha_areas_from_alexa_20260704_120000.json
+      selector:
+        text:
+    actions:
+      name: Actions
+      description: Suggestion action types to apply.
+      default:
+        - suggest_set_area
+      selector:
+        select:
+          multiple: true
+          options:
+            - suggest_set_area
+            - mismatch
+    max_actions:
+      name: Max actions
+      description: Hard cap on applied suggestions.
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+    execute:
+      name: Execute
+      description: False writes a dry-run apply report only.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm
+      description: Must be true together with execute to update HA entity registry areas.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_voice_surface_report:
+  name: Build voice surface report
+  description: Export what Alexa can command by room, domain, source and manufacturer, including homeless endpoints.
+  fields:
+    domains:
+      name: Domains
+      description: HA domains to include. External endpoints are controlled by include_external.
+      default:
+        - light
+        - switch
+        - cover
+        - climate
+        - fan
+        - lock
+        - binary_sensor
+        - sensor
+      selector:
+        select:
+          multiple: true
+          options:
+            - light
+            - switch
+            - cover
+            - climate
+            - fan
+            - lock
+            - binary_sensor
+            - sensor
+            - media_player
+    include_external:
+      name: Include external endpoints
+      description: Include Alexa/vendor/Matter/Tuya endpoints not exposed by Home Assistant.
+      default: true
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_voice_command_report:
+  name: Build voice command report
+  description: Simulate room-scoped Alexa voice commands from Alexa room membership, endpoint capabilities and HA areas.
+  fields:
+    commands:
+      name: Commands
+      description: Voice command families to simulate.
+      default:
+        - lights_power
+        - room_power
+        - covers
+        - color
+        - color_temperature
+      selector:
+        select:
+          multiple: true
+          options:
+            - lights_power
+            - room_power
+            - covers
+            - color
+            - color_temperature
+    rooms:
+      name: Rooms
+      description: Optional Alexa room names to restrict the simulation. Empty means every room.
+      default: []
+      selector:
+        object:
+    include_external:
+      name: Include external endpoints
+      description: Include Alexa/vendor/Matter/Tuya endpoints not exposed by Home Assistant.
+      default: true
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_homeless_triage:
+  name: Build homeless triage
+  description: Classify Alexa endpoints that are not assigned to any room and suggest conservative assign-to-room or ignore-list follow-up.
+  fields:
+    include_external:
+      name: Include external endpoints
+      description: Include Alexa/vendor/Matter/Tuya endpoints not exposed by Home Assistant.
+      default: true
+      selector:
+        boolean:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for intentionally roomless endpoints. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+validate_policy:
+  name: Validate policy
+  description: Validate the AlexaSurfaceManager ignore/policy YAML and report unknown keys, invalid values, legacy keys and stale entries that no longer match the current Alexa inventory.
+  fields:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for homeless endpoints and external room overrides. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_policy_editor:
+  name: Build policy editor
+  description: Build report-only rows for the current ignore.yaml policy and optional homeless-triage suggestions. It never writes YAML.
+  fields:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for homeless endpoints and external room overrides. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    triage_report_path:
+      name: Homeless triage report path
+      description: Optional build_homeless_triage JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_homeless_triage_20260705_170000.json
+      selector:
+        text:
+    include_suggestions:
+      name: Include suggestions
+      description: Include suggested_ignore_entries from the homeless triage report.
+      default: true
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+render_policy:
+  name: Render policy
+  description: Render a normalized ignore.yaml preview from the current policy plus optional homeless triage suggestions. Report-only; it never writes YAML.
+  fields:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for homeless endpoints and external room overrides. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    triage_report_path:
+      name: Homeless triage report path
+      description: Optional build_homeless_triage JSON report path. If omitted, the latest report in output_dir is used.
+      example: alexa_surface_manager/build_homeless_triage_20260705_170000.json
+      selector:
+        text:
+    include_suggestions:
+      name: Include suggestions
+      description: Include suggested_ignore_entries from the homeless triage report.
+      default: true
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+build_approved_policy_plan:
+  name: Build approved policy plan
+  description: Render a normalized ignore.yaml preview from explicitly selected policy editor entries. Report-only; it never writes YAML.
+  fields:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional YAML policy under /config for homeless endpoints and external room overrides. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    report_path:
+      name: Policy editor report path
+      description: Optional build_policy_editor JSON report path. If entries is empty, suggested entries from this report are used.
+      example: alexa_surface_manager/build_policy_editor_20260705_190918.json
+      selector:
+        text:
+    entries:
+      name: Approved policy entries
+      description: Selected policy editor suggested_entries to render into ignore.yaml.
+      default: []
+      selector:
+        object:
+    approval_note:
+      name: Approval note
+      description: Short note stored in the approved policy plan report.
+      default: panel_selected_policy_entries
+      selector:
+        text:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+apply_policy:
+  name: Apply policy
+  description: Apply a render_policy or build_approved_policy_plan report to ignore.yaml. Dry-run by default; execute requires confirm and creates a backup before writing.
+  fields:
+    report_path:
+      name: Render policy report path
+      description: Optional render_policy or build_approved_policy_plan JSON report path. If omitted, the newest matching report in output_dir is used.
+      example: alexa_surface_manager/render_policy_20260705_190918.json
+      selector:
+        text:
+    expected_source_hash:
+      name: Expected source hash
+      description: Optional SHA-256 of the exact render/approved-plan report you approved. Run this service once in dry-run (execute off) and copy recommended_expected_source_hash from the report here. If set and the selected report does not match, the apply is refused before any write.
+      selector:
+        text:
+    ignore_path:
+      name: Ignore policy path
+      description: Optional target YAML policy path under /config. If omitted, ignore.yaml in the integration's configured data directory is used; output_dir affects reports only.
+      example: alexa_surface_manager/ignore.yaml
+      selector:
+        text:
+    execute:
+      name: Execute
+      description: Must be true to write ignore.yaml. False produces a diff-only dry-run report.
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Confirm
+      description: Must be true together with execute to create a backup and write ignore.yaml.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:
+
+control_master_light:
+  name: Controlla luce master
+  description: Coordina alimentazione e funzioni della luce master, verifica la disponibilità attuale e aggiorna lo stato dopo il comando. Esegue solo con execute e confirm attivi.
+  fields:
+    master_entity:
+      name: Luce master
+      required: true
+      selector:
+        entity:
+          domain: light
+    power_entity:
+      name: Entità di alimentazione
+      required: true
+      selector:
+        entity:
+          domain:
+            - switch
+            - light
+    feature_entity:
+      name: Luce con le funzioni
+      required: true
+      selector:
+        entity:
+          domain: light
+    operation:
+      name: Operazione
+      required: true
+      selector:
+        select:
+          options:
+            - turn_on
+            - turn_off
+    brightness:
+      name: Luminosità
+      selector:
+        number:
+          min: 1
+          max: 255
+          mode: box
+    color_temp_kelvin:
+      name: Temperatura colore in kelvin
+      selector:
+        number:
+          min: 1
+          mode: box
+    hs_color:
+      name: Colore HS
+      description: Coppia di tonalità da 0 a 360 e saturazione da 0 a 100.
+      selector:
+        object:
+    rgb_color:
+      name: Colore RGB
+      description: Tre valori interi da 0 a 255.
+      selector:
+        object:
+    execute:
+      name: Esegui
+      default: false
+      selector:
+        boolean:
+    confirm:
+      name: Conferma
+      default: false
+      selector:
+        boolean:
+
+build_rename_advisor:
+  name: Build rename advisor
+  description: Report technical, duplicate or ambiguous Alexa endpoint/group names and conservative rename suggestions.
+  fields:
+    manufacturer:
+      name: Manufacturer
+      description: Optional Alexa manufacturer filter. Use Home Assistant for AASKA/haaska endpoints.
+      default: ""
+      selector:
+        text:
+    include_external:
+      name: Include external endpoints
+      description: Include non-Home Assistant endpoints in rename suggestions.
+      default: false
+      selector:
+        boolean:
+    output_dir:
+      name: Output directory
+      description: Directory below /config for JSON reports.
+      example: alexa_surface_manager
+      selector:
+        text:

@@ -1,0 +1,163 @@
+"""Invalid panel targets must not disappear during action payload cleanup."""
+from __future__ import annotations
+
+import ast
+import importlib
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+from test_c3_confirm_gating import fa
+
+client = importlib.import_module("alexa_surface_manager.client")
+PANEL = Path(fa.__file__).parent / "panel.py"
+
+
+def complete(coroutine):
+    try:
+        coroutine.send(None)
+    except StopIteration as result:
+        return result.value
+    coroutine.close()
+    raise AssertionError("Unexpected pending I/O")
+
+
+def real_panel_functions():
+    module = ast.parse(PANEL.read_text(encoding="utf-8"))
+    names = {"_clean_action", "AlexaSurfaceManagerPanelActionView"}
+    nodes = [
+        node for node in module.body
+        if (isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in names)
+        or (isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "PANEL_ACTION_FIELDS"
+                    for target in node.targets))
+    ]
+
+    class View:
+        def json(self, value, status_code=200):
+            return {"status": status_code, "body": value}
+
+    namespace = {
+        "HomeAssistantView": View,
+        "_require_admin": lambda request: None,  # independently tested admin gate
+        "json": json,
+        "validate_entity_id_selector": client.validate_entity_id_selector,
+        "validate_selector_text": client.validate_selector_text,
+        "PANEL_ACTION_SERVICES": {"rename_endpoint", "build_voice_command_report"},
+        "PANEL_EXECUTE_SERVICES": {"rename_endpoint"},
+        "PANEL_EXECUTE_CONFIRMATION": "EXECUTE",
+        "FORCE_DRY_RUN_SERVICES": {"rename_endpoint"},
+        "SERVICE_APPLY_AUTOFIX_PLAN": "apply_autofix_plan",
+        "DOMAIN": fa.DOMAIN,
+    }
+    for name in (
+        "SERVICE_RENAME_ENDPOINT", "SERVICE_RENAME_GROUP", "SERVICE_DELETE_GROUP",
+        "SERVICE_ADD_ENDPOINT_TO_GROUP", "SERVICE_REMOVE_ENDPOINT_FROM_GROUP",
+    ):
+        namespace[name] = getattr(fa, name)
+    future = ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0)
+    compiled = ast.fix_missing_locations(ast.Module(body=[future, *nodes], type_ignores=[]))
+    exec(compile(compiled, str(PANEL), "exec"), namespace)
+    return namespace
+
+
+class PanelSelectorBoundaryTest(unittest.TestCase):
+    def setUp(self):
+        self.ns = real_panel_functions()
+        self.calls = []
+
+        async def service_call(*args, **kwargs):
+            self.calls.append((args, kwargs))
+
+        self.hass = SimpleNamespace(services=SimpleNamespace(async_call=service_call))
+
+    def request(self, data, execute=True, confirmation="EXECUTE", service="rename_endpoint"):
+        payload = {
+            "service": service, "data": data,
+            "execute": execute, "confirm_execute": confirmation,
+        }
+        hass = self.hass
+
+        class Request:
+            app = {"hass": hass}
+
+            async def json(self):
+                return payload
+
+        return Request()
+
+    def test_bad_provided_selector_rejected_before_dispatch_even_with_valid_name(self):
+        for execute in (False, True):
+            for key, value in (
+                ("entity_id", ""), ("entity_id", "missing_domain"),
+                ("entity_id", " light.example"), ("entity_id", False),
+                ("endpoint_id", ""), ("group_name", " "), ("group_id", []),
+            ):
+                with self.subTest(key=key, value=value, execute=execute):
+                    view = self.ns["AlexaSurfaceManagerPanelActionView"]()
+                    result = complete(view.post(self.request({
+                        "name": "Target", "new_name": "Renamed",
+                        "allow_multiple": True, key: value,
+                    }, execute=execute)))
+                    self.assertEqual(result["status"], 400)
+                    self.assertEqual(result["body"]["error"], "invalid_selector")
+                    self.assertEqual(self.calls, [])
+
+    def test_valid_target_and_execution_gate_are_preserved(self):
+        view = self.ns["AlexaSurfaceManagerPanelActionView"]()
+        data = {"entity_id": "light.example", "new_name": "Renamed", "allow_multiple": False}
+        blocked = complete(view.post(self.request(data, confirmation="")))
+        self.assertEqual(blocked["body"]["error"], "execute_confirmation_required")
+        self.assertEqual(self.calls, [])
+        result = complete(view.post(self.request(data)))
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(len(self.calls), 1)
+        args, kwargs = self.calls[0]
+        self.assertEqual(args, (fa.DOMAIN, "rename_endpoint", {**data, "execute": True}))
+        self.assertEqual(kwargs, {"blocking": True})
+
+    def test_dry_run_stays_dry_and_optional_null_is_omitted(self):
+        view = self.ns["AlexaSurfaceManagerPanelActionView"]()
+        result = complete(view.post(self.request({
+            "entity_id": "light.example", "endpoint_id": None,
+            "new_name": "Renamed",
+        }, execute=False)))
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(self.calls[0][0][2], {
+            "entity_id": "light.example", "new_name": "Renamed", "execute": False,
+        })
+
+    def test_optional_label_in_non_selector_service_keeps_derived_name_behavior(self):
+        cleaned = self.ns["_clean_action"](
+            "build_master_feature_create_plan",
+            {"name": "", "master_entity": "light.example"},
+        )
+        self.assertEqual(cleaned, {"master_entity": "light.example"})
+
+    def test_voice_report_room_and_command_filters_reach_dispatch_unchanged(self):
+        view = self.ns["AlexaSurfaceManagerPanelActionView"]()
+        filters = {"rooms": ["Room A", "Room B"], "commands": ["covers"]}
+        result = complete(view.post(self.request(
+            {**filters, "unsupported_filter": "discard"}, execute=False,
+            service="build_voice_command_report",
+        )))
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(self.calls, [(
+            (fa.DOMAIN, "build_voice_command_report", filters), {"blocking": True},
+        )])
+
+    def test_voice_report_explicit_empty_filters_are_preserved(self):
+        for filters in (
+            {"rooms": [], "commands": ["covers"]},
+            {"rooms": ["Room A"], "commands": []},
+            {"rooms": [], "commands": []},
+        ):
+            with self.subTest(filters=filters):
+                self.calls.clear()
+                view = self.ns["AlexaSurfaceManagerPanelActionView"]()
+                result = complete(view.post(self.request(
+                    filters, execute=False, service="build_voice_command_report",
+                )))
+                self.assertEqual(result["status"], 200)
+                self.assertEqual(self.calls[0][0][2], filters)

@@ -1,0 +1,32 @@
+{
+  "fresh": {
+    "summary": {"alexa_session_status": "ok"},
+    "reports": {
+      "inventory": {"available": true, "generated_at": "2026-10-20T12:00:00Z", "counts": {"endpoints": 2}, "data": {}},
+      "check_alexa_session": {"available": true, "generated_at": "2026-10-20T12:00:00Z", "observation": {"status": "ok", "has_errors": false}, "data": {}},
+      "audit_alexa_to_ha": {
+        "available": true, "generated_at": "2026-10-20T12:00:00Z", "counts": {"homeless_endpoints": 1},
+        "data": {"homeless_endpoints": [{"endpoint": {"endpoint_id": "synthetic-endpoint", "entity_id": "light.fixture_lamp", "name": "Lampada test"}, "ha_area": "Stanza test", "reason": "endpoint_not_in_any_alexa_group"}]}
+      },
+      "build_room_sync_plan": {
+        "available": true, "file": "build_room_sync_plan_20261020_120001.json", "generated_at": "2026-10-20T12:00:01Z", "counts": {"safe_actions": 1},
+        "data": {"safe_actions": [{"service": "add_endpoint_to_group", "data": {"entity_id": "light.fixture_lamp", "group_name": "Stanza test"}, "source_endpoint": {"entity_id": "light.fixture_lamp", "name": "Lampada test"}}]}
+      },
+      "start_discovery": {"available": false}
+    }
+  },
+  "stale": {
+    "reports": {
+      "inventory": {"available": true, "generated_at": "2026-10-18T12:00:00Z", "counts": {"endpoints": 2}},
+      "audit_alexa_to_ha": {"available": true, "generated_at": "2026-10-18T12:00:00Z", "counts": {"homeless_endpoints": 1}},
+      "build_room_sync_plan": {"available": true, "generated_at": "2026-10-18T12:00:01Z"}
+    }
+  },
+  "missing": {"reports": {}},
+  "failure": {
+    "reports": {
+      "start_discovery": {"available": true, "file": "start_discovery_20261020_120000.json", "generated_at": "2026-10-20T12:00:00Z", "observation": {"status": "failed", "execute": true, "ok": false, "has_errors": true}, "counts": {"failed": 1}, "data": {}},
+      "sync_rooms_from_ha_areas": {"available": true, "generated_at": "2026-10-20T12:00:00Z", "observation": {"execute": true}, "data": {"rows": [{"status": "ERROR", "ok": false}]}}
+    }
+  }
+}

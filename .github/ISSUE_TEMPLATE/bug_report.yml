@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a problem with Alexa Surface Manager (technical preview)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Before you post — redact everything.** Never attach raw Alexa payloads,
+        cookies, tokens, account e-mail addresses, endpoint IDs, or your real
+        device/room names. Reports generated under `<config>/alexa_surface_manager/`
+        contain unmasked personal data: do not upload them as-is.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: ha-version
+    attributes:
+      label: Home Assistant version
+    validations:
+      required: true
+  - type: input
+    id: integration-version
+    attributes:
+      label: Alexa Surface Manager version (manifest.json)
+    validations:
+      required: true
+  - type: input
+    id: amp-version
+    attributes:
+      label: Alexa Media Player version and session state
+      description: e.g. "4.13.x, logged in and working"
+    validations:
+      required: true
+  - type: dropdown
+    id: mutation
+    attributes:
+      label: Did the problem involve a mutating action (execute=true)?
+      options:
+        - "No — read-only/report workflow"
+        - "Yes — dry-run only"
+        - "Yes — executed mutation"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant redacted log excerpt
+      description: >
+        Only the failing lines. Redact tokens, cookies, account identifiers,
+        endpoint IDs, room and device names before pasting.
+      render: text
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Confirmations
+      options:
+        - label: I redacted all personal identifiers from this report.
+          required: true
+        - label: I understand this integration uses private Amazon APIs and support is best-effort.
+          required: true

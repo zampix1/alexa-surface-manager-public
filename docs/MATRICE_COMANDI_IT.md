@@ -1,0 +1,133 @@
+# Matrice dei comandi del pannello
+
+[Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
+
+Incrocio tra catalogo JavaScript, pulsanti, richieste generate, permessi del
+pannello, schemi registrati e gestori Python in un ambiente simulato.
+
+- **Invii** conta le richieste generate dalle schede, dai pulsanti dichiarativi
+  e dal modulo Discovery. Le prove aggiuntive sono indicate come «indiretto»
+  oppure «rifiutato». Nessuna prova del backend ha eseguito modifiche.
+- **Pannello** indica la facoltà massima prevista dal server. «Coda» indica
+  le quattro sole modifiche eseguibili dopo conferma. «Prova» indica che un
+  servizio in grado di scrivere è limitato all'anteprima nel pannello.
+  «Report» può creare file locali. Le chiamate dirette HA seguono altri vincoli.
+- **Senza YAML** descrive il percorso simulato in assenza dei file facoltativi.
+  «Risposta» significa solo che il gestore ha risposto. «Prerequisito» indica
+  un'eccezione dovuta a un file o a un report mancante. «Rifiuto» indica HTTP
+  400 previsto dall'API. Non si deduce il funzionamento di Alexa dalla risposta.
+- Con i file minimi e i report prodotti dalle prove precedenti l'API simulata
+  risponde per 58 servizi distinti. Restano possibili risultati bloccati,
+  vuoti o parziali. Nei quattro casi di coda si è provata la sola anteprima
+  con destinatari sintetici. Il controller interno e la cancellazione di un
+  dispositivo sono stati correttamente esclusi dall'API del pannello.
+
+## Diagnostica
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `check_alexa_session` · Verifica la sessione Alexa | 4 | Report | Risposta | — |
+| `build_attention_report` · Prossime azioni consigliate | 2 | Report | Risposta | Senza sorgenti il riepilogo del flusso può essere saltato. |
+| `audit_alexa_to_ha` · Verifica i dispositivi Home Assistant | 3 | Report | Risposta | — |
+
+## Inventario
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `refresh_inventory` · Aggiorna l'elenco dispositivi | 2 | Report | Risposta | — |
+| `start_discovery` · Aggiorna i dispositivi rilevati da Alexa | 3 | Prova | Risposta | Due ingressi senza Skill ID bloccati. Solo il modulo compilato genera una simulazione. |
+| `diff_inventory` · Confronta due elenchi dispositivi | 2 | Report | Risposta | Con una sola versione il confronto è saltato. Con due è possibile. |
+| `build_post_discovery_drift` · Differenze dopo l'aggiornamento dispositivi | 2 | Report | Risposta | Ricalcolo dello storico. Non avvia una ricerca. |
+| `build_rename_advisor` · Suggerisci nomi più chiari | 2 | Report | Risposta | La navigazione alla fonte può nascondere le righe. |
+
+## Comandi vocali
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `build_voice_ready_report` · Prepara lo stato dei comandi vocali | 2 | Report | Risposta | Un report critico può essere prodotto da un passaggio completato. |
+| `run_voice_ready_check` · Verifica i comandi vocali | 3 | Report | Risposta | Senza YAML, 3 errori diretti e 12 passi saltati su 35. Con YAML, 35 terminati. |
+| `build_voice_surface_report` · Analizza cosa è esposto alla voce | 2 | Report | Risposta | — |
+| `build_voice_command_report` · Analizza i comandi vocali | 2 | Report | Risposta | — |
+
+## Stanze
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `list_rooms` · Elenca le stanze Alexa | 2 | Report | Risposta | — |
+| `build_room_membership_editor` · Rivedi i dispositivi nella stanza | 2 | Report | Risposta | — |
+| `build_room_assignment_editor` · Assegna i dispositivi alle stanze | 2 | Report | Risposta | — |
+| `build_room_sync_plan` · Prepara l'allineamento delle stanze / Prepara la pulizia dei dispositivi esterni | 4 | Report | Risposta | Verificate entrambe le configurazioni, inclusa quella per gli esterni. |
+| `sync_rooms_from_ha_areas` · Allinea le stanze con Home Assistant | 2 | Prova | Risposta | Campo accettato ma assente dal modulo HA — `ignore_path`. |
+| `suggest_ha_areas_from_alexa` · Suggerisci le aree per Home Assistant | 2 | Report | Risposta | — |
+| `apply_ha_area_suggestions` · Aggiorna le stanze in Home Assistant | 2 | Prova | Risposta | Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `build_homeless_triage` · Analizza i dispositivi senza stanza | 2 | Report | Risposta | — |
+
+## Dispositivi esposti
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `audit_alexa_yaml` · Verifica la configurazione di esposizione | 2 | Report | Prerequisito | — |
+| `build_alexa_yaml_plan` · Prepara il piano di esposizione | 2 | Report | Prerequisito | Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `build_yaml_editor` · Prepara le modifiche all'esposizione | 2 | Report | Prerequisito | Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `build_yaml_cleanup_plan` · Prepara la pulizia dell'esposizione | 2 | Report | Prerequisito | Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `build_semantic_yaml_plan` · Prepara l'esposizione dei dispositivi composti | 2 | Report | Prerequisito | Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `build_approved_yaml_plan` · Approva il piano di esposizione | indiretto | Report | Prerequisito | Richiede righe selezionate e un piano sorgente. Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `render_alexa_yaml` · Mostra l'anteprima della configurazione | 2 | Report | Prerequisito | — |
+| `apply_alexa_yaml_plan` · Applica le modifiche all'esposizione | 2 | Prova | Prerequisito | Campo accettato ma assente dal modulo HA — `plan_path`. |
+
+## Regole
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `validate_policy` · Verifica le regole | 2 | Report | Risposta | — |
+| `build_policy_editor` · Rivedi le regole di esclusione | 2 | Report | Risposta | La navigazione alla fonte può nascondere le righe. |
+| `render_policy` · Mostra l'anteprima delle regole | 2 | Report | Risposta | — |
+| `build_approved_policy_plan` · Prepara le regole approvate | 2 | Report | Risposta | Senza selezione restituisce zero voci. Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `apply_policy` · Applica le regole | 4 | Prova | Risposta | Anche i due pulsanti generici della guida chiamano questo servizio. |
+| `render_semantic_policy` · Mostra l'anteprima delle regole composte | 2 | Report | Prerequisito | — |
+| `apply_semantic_policy` · Applica le regole dei dispositivi composti | 2 | Prova | Prerequisito | — |
+| `validate_semantic_policy` · Verifica le regole dei dispositivi composti | 2 | Report | Risposta | — |
+
+## Compatibilità Alexa
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `audit_complex_devices` · Analizza i dispositivi con più funzioni | 2 | Report | Risposta | — |
+| `build_semantic_device_model` · Analizza la struttura dei dispositivi composti | 2 | Report | Prerequisito | — |
+| `build_master_feature_wizard` · Prepara la funzione principale | 2 | Report | Prerequisito | — |
+| `build_master_feature_create_plan` · Crea la funzione principale | 2 | Report | Risposta | La scheda invia dati vuoti. Una proposta bloccata e nessun frammento. |
+| `build_native_discovery_preview` · Anteprima dei dispositivi per Alexa | 2 | Report | Prerequisito | — |
+| `build_native_readiness_report` · Verifica la prontezza dell'integrazione | 2 | Report | Prerequisito | Bloccato con inventario di prova vuoto. |
+| `build_native_directive_plan` · Prova i comandi dell'integrazione | 2 | Report | Prerequisito | Bloccato con inventario di prova vuoto. |
+| `build_native_handler_fixtures` · Dati di test compatibilità | 2 | Report | Prerequisito | — |
+| `build_native_dispatch_dry_run` · Prova l'instradamento dei comandi | 2 | Report | Prerequisito | Il campo state_report_path del modulo è rifiutato dallo schema. |
+| `build_native_state_report_preview` · Stato dei dispositivi visti da Alexa | 2 | Report | Prerequisito | Bloccato con inventario di prova vuoto. |
+
+## Report
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `export_report` · Esporta l'ultimo report in CSV / Esporta l'ultimo report in Markdown | 4 | Report | Risposta | CSV e Markdown distinti. Report assente dai dati del pannello. Campo accettato ma assente dal modulo HA — `plan_path`. |
+| `prune_reports` · Ripulisci i report più vecchi | 2 | Prova | Risposta | Simulazione. La rimozione effettiva non è annullabile dal pannello. |
+
+## Modifiche
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `build_repair_plan` · Prepara un piano di correzione | 2 | Report | Risposta | — |
+| `apply_repair_plan` · Applica il piano di correzione | 2 | Prova | Risposta | — |
+| `build_autofix_plan` · Prepara le correzioni automatiche | 2 | Report | Risposta | — |
+| `apply_autofix_plan` · Applica le correzioni selezionate | 2 | Prova | Risposta | — |
+| `rollback_apply_report` · Ripristina le modifiche applicate | 2 | Prova | Risposta | In assenza di selezione simula il ripristino dell’ultimo report di riparazione. |
+| `rename_endpoint` · Rinomina il dispositivo Alexa | indiretto | Coda | Risposta | Campo accettato ma assente dal modulo HA — `output_dir`. |
+| `rename_group` · Rinomina la stanza Alexa | indiretto | Coda | Risposta | — |
+| `delete_group` · Rimuovi la stanza Alexa | indiretto | Prova | Risposta | Si può simulare. L’esecuzione da pannello è vietata. |
+| `add_endpoint_to_group` · Aggiungi il dispositivo alla stanza | indiretto | Coda | Risposta | Campo accettato ma assente dal modulo HA — `output_dir`. |
+| `remove_endpoint_from_group` · Togli il dispositivo dalla stanza | indiretto | Coda | Risposta | Campo accettato ma assente dal modulo HA — `output_dir`. |
+| `delete_endpoint` · Rimuovi il dispositivo da Alexa | rifiutato | Escluso | Rifiuto | La scheda rimanda ai piani. La richiesta diretta del pannello è vietata. Campo accettato ma assente dal modulo HA — `output_dir`. |
+
+## Controller interno
+
+| Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
+|---|---:|---|---|---|
+| `control_master_light` · Interno | rifiutato | Escluso | Rifiuto | Riservato ai template. Accesso dal pannello respinto come previsto. |

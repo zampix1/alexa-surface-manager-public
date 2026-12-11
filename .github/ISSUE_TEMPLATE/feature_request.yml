@@ -1,0 +1,37 @@
+name: Feature request
+description: Suggest an improvement for Alexa Surface Manager
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The **technical preview** prioritizes reliability, safeguards and portability.
+        Feature requests are welcome but may wait until after the public beta.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the workflow gap, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: mutation-surface
+    attributes:
+      label: Does this involve mutating Alexa state?
+      description: Mutations must fit the dry-run -> review -> confirm model.
+      options:
+        - "No — read-only/reporting"
+        - "Yes — new or changed mutation"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

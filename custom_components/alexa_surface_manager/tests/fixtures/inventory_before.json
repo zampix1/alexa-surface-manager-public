@@ -1,0 +1,80 @@
+{
+  "endpoints": [
+    {
+      "entity_id": "light.fixture_desk",
+      "endpoint_id_masked": "sha1:endpoint-lampada",
+      "name": "Lampada Demo",
+      "manufacturer": "Home Assistant",
+      "description": "HA light",
+      "model": "light",
+      "display_categories": ["LIGHT"],
+      "capabilities": ["Alexa.PowerController"]
+    },
+    {
+      "entity_id": "light.vecchia_luce",
+      "endpoint_id_masked": "sha1:endpoint-old",
+      "name": "Vecchia Luce",
+      "manufacturer": "Home Assistant",
+      "description": "Removed light",
+      "model": "light",
+      "display_categories": ["LIGHT"],
+      "capabilities": ["Alexa.PowerController"]
+    },
+    {
+      "endpoint_id_masked": "sha1:endpoint-faretti",
+      "name": "Faretti Cucina",
+      "manufacturer": "Home Assistant",
+      "description": "Old Shelly channel",
+      "model": "light",
+      "display_categories": ["LIGHT"],
+      "capabilities": ["Alexa.PowerController"]
+    }
+  ],
+  "groups": [
+    {
+      "group_id_masked": "sha1:room-salotto",
+      "name": "Salotto",
+      "member_count": 2,
+      "child_group_count": 0,
+      "power_state": "OFF",
+      "devices_on": 0,
+      "devices_off": 2,
+      "devices_unknown": 0
+    },
+    {
+      "group_id_masked": "sha1:room-old",
+      "name": "Vecchia Stanza",
+      "member_count": 1,
+      "child_group_count": 0,
+      "power_state": "OFF",
+      "devices_on": 0,
+      "devices_off": 1,
+      "devices_unknown": 0
+    }
+  ],
+  "members": [
+    {
+      "group_id_masked": "sha1:room-salotto",
+      "group_name": "Salotto",
+      "member_id_masked": "sha1:endpoint-lampada",
+      "member_name": "Lampada Demo",
+      "manufacturer": "Home Assistant",
+      "entity_id": "light.fixture_desk"
+    },
+    {
+      "group_id_masked": "sha1:room-salotto",
+      "group_name": "Salotto",
+      "member_id_masked": "sha1:endpoint-faretti",
+      "member_name": "Faretti Cucina",
+      "manufacturer": "Home Assistant"
+    },
+    {
+      "group_id_masked": "sha1:room-old",
+      "group_name": "Vecchia Stanza",
+      "member_id_masked": "sha1:endpoint-old",
+      "member_name": "Vecchia Luce",
+      "manufacturer": "Home Assistant",
+      "entity_id": "light.vecchia_luce"
+    }
+  ]
+}

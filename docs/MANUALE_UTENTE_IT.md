@@ -1,0 +1,691 @@
+# Manuale utente — Alexa Surface Manager
+
+> **Prima di iniziare.** In questo candidato usa le analisi in sola lettura.
+> La coda può conservare modifiche superate e un'anteprima bloccata può apparire
+> riuscita. Leggi la [revisione del pannello](VERIFICA_PANNELLO_IT.md) e la
+> [matrice dei servizi](MATRICE_COMANDI_IT.md) per i limiti riscontrati.
+
+> **Versione integrazione:** `0.1.0-beta.1` · **Dominio:** `alexa_surface_manager`
+> **Stato:** anteprima tecnica (technical preview) — non destinata al pubblico generale.
+> Questo manuale insegna a **usare** lo strumento in produzione. L'elenco dettagliato dei 59 servizi per l’utente è rimandato al riferimento tecnico separato (D1-C).
+
+---
+
+## 1. Introduzione
+
+**Alexa Surface Manager (ASM)** è un'integrazione personalizzata di Home Assistant che ti aiuta a **vedere, verificare e — solo con la tua conferma esplicita — correggere** ciò che il tuo account Amazon Alexa espone realmente.
+
+### Che cos'è la "superficie Alexa"
+Con **superficie Alexa** intendiamo tutto ciò che, dal punto di vista di Amazon, è visibile e comandabile nel tuo account: i **dispositivi/endpoint**, le **stanze e i gruppi**, i **nomi** con cui li chiami a voce, la loro **prontezza vocale** e la **policy di esposizione** definita nei file YAML. ASM lavora su questa superficie: la fotografa, la confronta con Home Assistant e con i tuoi file di configurazione, e propone correzioni.
+
+### Che cosa gestisce
+- **Inventario** di dispositivi, stanze/gruppi e associazioni Alexa.
+- **Verifiche (audit)** tra Alexa e Home Assistant, e tra Alexa e i file `alexa.yaml`/policy.
+- **Prontezza vocale** (nomi ambigui, doppioni, dispositivi senza stanza).
+- **Compatibilità** con il bridge nativo e i dispositivi multi-funzione.
+- **Esposizione**: cosa Alexa vede o ignora, tramite file di policy.
+- **Correzioni** (rinomina, appartenenza gruppi, scrittura file di policy) sempre con anteprima prima.
+
+### Che cosa NON sostituisce
+- Non sostituisce **Alexa Media Player (AMP)**: ASM **legge e riutilizza il materiale di autenticazione di AMP** senza modificarne i file di sessione. Il client Alexa autenticato che ne risulta è usato **sia per le letture sia per le mutazioni esplicitamente autorizzate**; ASM **non ha un login Amazon indipendente**. (In altre parole: l'accesso ad Amazon non è nel complesso di sola lettura — le operazioni di applicazione usano lo stesso client autenticato.)
+- Non sostituisce l'**app Alexa** né l'onboarding di un account Amazon.
+- Non sostituisce lo skill **HAASKA/AASKA** né la configurazione AWS.
+- Non è un sistema di **controllo dei dispositivi in tempo reale**: non accende le luci al posto delle tue automazioni. Verifica e corregge la *superficie*, non comanda i dispositivi al posto tuo.
+
+### Relazioni
+- **Home Assistant** — ASM è un'integrazione con pannello laterale riservato agli amministratori; legge aree ed entità di HA.
+- **Alexa Media Player (AMP)** — dipendenza **obbligatoria**; serve una sessione Alexa valida in AMP.
+- **`alexa.yaml`** — file di esposizione HAASKA/AASKA (opzionale): ASM lo verifica contro la realtà Alexa e può modificarlo su piano approvato.
+- **HAASKA / smart-home skill** — ASM ne *verifica* compatibilità e prontezza, ma non configura lo skill.
+
+> ⚠️ **API Amazon private e non documentate.** ASM si appoggia a interfacce Alexa private (la stessa classe usata da AMP). **Amazon può cambiarle o interromperle in qualsiasi momento senza preavviso** e il loro uso potrebbe violare i Termini di Servizio di Amazon. Valuta tu stesso questo rischio. Trattandosi di anteprima tecnica, installala solo se sei un amministratore esperto.
+
+---
+
+## 2. Prima di iniziare
+
+Prima del primo utilizzo assicurati di avere:
+
+- **Un account amministratore di Home Assistant.** Il pannello di ASM è riservato agli amministratori.
+- **Alexa Media Player installato, configurato e funzionante.** È una dipendenza obbligatoria: senza AMP, ASM non ha accesso ad Alexa.
+- **Una sessione Alexa valida in AMP.** Se AMP è scaduto o in errore, ASM non può leggere nulla.
+- **Un backup completo e verificato di Home Assistant.** Attenzione a non confondere due cose diverse: le **scritture di report e di artefatti di staging** sono normali **file locali di lavoro** e non richiedono precauzioni particolari; un backup completo è invece **obbligatorio prima delle mutazioni, delle sovrascritture di file protetti e delle eliminazioni**. Un backup completo e verificato di HA protegge i dati di configurazione, componente e report **inclusi in quel backup**; **non** annulla però le operazioni lato Amazon — discovery, eliminazione di endpoint/gruppi o altre mutazioni Alexa remote restano invariate. Prima di operazioni ad alto rischio, **conserva esplicitamente anche i file di policy** (`alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml`) **e i report di esecuzione**.
+
+### Installazione: due modalità
+- **Config entry (consigliata).** Impostazioni → Dispositivi e servizi → Aggiungi integrazione → "Alexa Surface Manager". Il solo setup **non** effettua chiamate Alexa, **non** modifica nulla e **non** crea file.
+- **YAML legacy (supportata).** La configurazione tramite YAML resta una modalità valida e supportata, non deprecata. È la modalità attualmente in uso nell'unica installazione di produzione verificata.
+
+Nessuna delle due è l'unica possibile: usa la config entry come scelta predefinita; la modalità YAML resta a disposizione.
+
+### Privacy dei report (importante fin da subito)
+ASM genera **report locali** sotto `<config>/<output_dir>/`. Questi documenti contengono dati reali **non mascherati** (nomi di dispositivi, stanze, identificatori): sono strumenti di lavoro per te, **non da condividere**.
+
+> **Nessun servizio è completamente privo di effetti locali: anche le operazioni non mutanti producono report o artefatti di lavoro.** Attenzione alla distinzione: **spostarsi tra le viste o aprire una schermata non crea di per sé un report**; è **l'esecuzione di un'azione** di consultazione/audit/anteprima che può creare un report locale o un artefatto di staging. È un comportamento normale e sicuro, ma va tenuto presente.
+
+> ℹ️ **Nota di stato.** La validazione di un'installazione "pulita" su una seconda macchina **non è ancora stata completata** (blocco R1-C): ASM è in esercizio su **una sola** installazione. Non dare per scontata la portabilità.
+
+---
+
+## 3. Modello mentale
+
+Poche definizioni pratiche che useremo in tutto il manuale.
+
+- **Endpoint Alexa** — un dispositivo così come lo vede Amazon (una luce, una presa, un gruppo comandabile).
+- **Dispositivo Home Assistant** — l'entità/dispositivo lato HA, che può corrispondere (o no) a un endpoint Alexa.
+- **Area HA** — il raggruppamento per stanza in Home Assistant.
+- **Gruppo/Stanza Alexa** — il raggruppamento lato Amazon; non sempre coincide con l'area HA.
+- **Inventario (inventory)** — la fotografia letta da Alexa di endpoint, stanze e associazioni.
+- **Verifica (audit)** — confronto tra due realtà (Alexa↔HA, oppure `alexa.yaml`↔Alexa) che **segnala** differenze senza cambiare nulla.
+- **Rilievo (finding)** — un singolo problema individuato da una verifica, con priorità.
+- **Report** — un documento generato e salvato localmente.
+- **Artefatto di staging** — un file di lavoro (editor, piano, anteprima) che *prepara* una futura modifica senza applicarla.
+- **Anteprima / prova a vuoto (preview/dry-run)** — l'esecuzione in modalità "prova" che calcola *cosa cambierebbe*, senza toccare Alexa né i file reali.
+- **Esegui / applica (execute/apply)** — l'esecuzione reale del piano già rivisto.
+- **Source hash** — l'impronta del report approvato: serve a impedire di applicare un piano diverso da quello che hai revisionato. Accettato solo da due servizi (vedi §6).
+- **Backup** — copia `.bak_*` del file, creata automaticamente dai tre servizi che scrivono file protetti, prima di sovrascrivere.
+- **Rollback** — annullamento di un'applicazione precedente. **Esiste solo per alcune azioni** (vedi §16); non è universale.
+- **File protetto** — `alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml`: scritti solo in modo controllato, con backup.
+
+### Il flusso di lavoro sicuro
+
+```mermaid
+flowchart LR
+    A[Inventario] --> B[Audit / verifica]
+    B --> C[Anteprima / dry-run]
+    C --> D[Revisione del report]
+    D --> E[Applica con conferma]
+    E --> F[Verifica della superficie toccata]
+    F --> G{Rollback disponibile?}
+    G -- sì --> H[Ripristino azioni reversibili]
+    G -- no --> I[Recupero manuale / .bak / ri-sincronizzazione]
+```
+
+La regola d'oro: **non si applica mai qualcosa che non si è prima visto in anteprima e rivisto.**
+
+---
+
+## 4. Il pannello in cinque minuti
+
+Apri **Alexa Surface Manager** dalla barra laterale (serve un account amministratore). Il pannello è organizzato in **Modalità** che filtrano le **Viste**.
+
+**Modalità:**
+- **Panoramica** — mostra lo stato d'insieme.
+- **Risolvi** — le viste operative per correggere (Applica, Stanze, Voce/YAML, Compatibilità Alexa).
+- **Strumenti avanzati** — viste per uso esperto (Strumenti, Inventario, Storico, Tutto).
+
+**Viste (etichette correnti dell'interfaccia):**
+
+- **Stato** — mostra la salute d'insieme: sessione Alexa, dispositivi senza stanza, doppioni, comandi non pronti, metriche e raccomandazioni. *Perché aprirla:* è il punto di partenza di ogni sessione. *Azione sicura tipica:* consultare. *Rischio:* basso. *Non fa nulla automaticamente:* non applica correzioni.
+- **Applica** — dove si rivedono i report e si applicano le modifiche già preparate; contiene la guida "applica in sicurezza". *Perché aprirla:* per eseguire una correzione già rivista. *Azione sicura tipica:* leggere il report. *Rischio:* da basso (lettura) ad alto (in fase di applicazione). *Non fa nulla automaticamente:* non applica senza conferma esplicita.
+- **Stanze** — appartenenza dispositivi↔stanze, triage dei "senza stanza", piani di allineamento con le aree HA. *Rischio:* medio/alto in applicazione. *Non fa nulla automaticamente:* le anteprime non scrivono su Alexa.
+- **Voce/YAML** — pulizia dell'esposizione vocale e di `alexa.yaml`: voci orfane, entità mancanti, editor e piani. *Rischio:* alto in applicazione. *Non fa nulla automaticamente:* non riscrive `alexa.yaml` senza un piano applicato con conferma.
+- **Compatibilità Alexa** — verifica del bridge nativo e dei dispositivi multi-funzione (anteprime di discovery, prontezza, piani di direttive, prove a vuoto). *Rischio:* basso (sola consultazione/prova). *Non fa nulla automaticamente:* non invia comandi reali.
+- **Strumenti** — strumenti avanzati e discovery AASKA, con filtri per categoria e tipo di operazione. *Rischio:* variabile. *Non fa nulla automaticamente:* dipende dal servizio scelto.
+- **Inventario** — consultazione e aggiornamento della fotografia Alexa, confronto tra versioni. *Rischio:* basso (consultazione) o alto (avvio discovery). *Non fa nulla automaticamente:* aggiornare l'inventario non modifica Alexa.
+- **Storico** — elenco e riepilogo dei report, con pulizia. *Rischio:* basso, salvo la pulizia (cancellazione). *Non fa nulla automaticamente:* non elimina report senza conferma.
+- **Tutto** — vista aggregata di tutte le sezioni, per uso avanzato.
+
+**Elementi utili:** la barra "Cerca servizio o funzione", i filtri "Filtra per categoria" e "Filtra per tipo di operazione", e i badge di rischio in italiano (**sola lettura**, **anteprima**, **applica**). La **Modalità esperto** raccoglie i servizi avanzati in una coda che, per applicare, richiede di digitare `EXECUTE`.
+
+---
+
+## 5. Capire i badge e gli effetti
+
+I badge del pannello indicano il tipo di operazione, ma per usare ASM in sicurezza conviene ragionare su **cinque effetti distinti**: (1) effetto su Alexa, (2) effetto su Home Assistant, (3) effetto sui file locali, (4) gate di esecuzione, (5) disponibilità di rollback.
+
+Chiarimenti importanti:
+- **"Sola lettura rispetto ad Alexa" non significa "nessun file locale".** Molte operazioni non toccano Alexa ma **scrivono comunque un report** sul disco.
+- **Operazione che scrive un report** — legge/consulta e lascia un documento locale (nessuna mutazione).
+- **Operazione di anteprima/staging** — produce un file di lavoro (editor/piano/anteprima) che prepara una futura modifica.
+- **Mutazione Alexa** — cambia qualcosa nell'account Amazon (rinomina, appartenenza gruppi, eliminazione, avvio discovery).
+- **Mutazione Home Assistant** — cambia qualcosa in HA (assegnazione area di un'entità).
+- **Scrittura di file protetto** — modifica `alexa.yaml`, `ignore.yaml` o `semantic_devices.yaml`.
+- **Cancellazione locale** — elimina file di report dal disco.
+
+### Le quattro classi operative
+
+| Classe | Quante | Bersaglio esterno | Effetto locale | Gate richiesto | Rollback |
+|---|---|---|---|---|---|
+| **RO** (sola lettura, nessun file) | **0** | — | nessuno | nessuno | n/a |
+| **LW** (scrive un report) | **25** | Alexa in lettura o nessuno | report | nessuno | n/a |
+| **PX** (anteprima/staging) | **18** | Alexa in lettura o nessuno | artefatto di staging | prova a vuoto | n/a |
+| **MUT** (mutazione) | **16** | Alexa / Home Assistant / file protetti / cancellazione | report o scrittura protetta o cancellazione | da `execute` a `execute+confirm` (+ hash su 2) | limitato |
+
+> **Nessun servizio è completamente privo di effetti locali.** La classe "RO pura" oggi è **vuota**: anche le operazioni di consultazione producono almeno un report.
+
+Non serve memorizzare quale servizio è in quale classe: il pannello mostra il badge, e questo manuale ti guida caso per caso. Tieni a mente solo la gerarchia: **consultare (LW) < preparare (PX) < applicare (MUT)**.
+
+---
+
+## 6. Modello di sicurezza
+
+ASM è costruito attorno al principio **"anteprima prima, applica solo con conferma"**. Ecco i meccanismi reali.
+
+- **`execute` è predefinito a `false`.** Se non chiedi esplicitamente l'esecuzione, l'operazione resta una prova a vuoto.
+- **`confirm` è richiesto solo per alcuni servizi.** I piani di applicazione (esposizione, policy, riparazioni, autofix, sync stanze, discovery) e le **eliminazioni** richiedono `execute` **e** `confirm`. Alcune mutazioni singole (rinomina, aggiunta/rimozione da un gruppo) richiedono **solo `execute`**. **Non dare per scontato che ogni mutazione richieda `confirm`.**
+- **Nel pannello si digita `EXECUTE`.** La coda esperto richiede di scrivere la parola `EXECUTE` per abilitare l'esecuzione delle azioni che la prevedono.
+- **`expected_source_hash` è accettato solo da due servizi:** `apply_policy` e `apply_alexa_yaml_plan`. È un controllo aggiuntivo che rifiuta un piano diverso da quello approvato, ma **resta opzionale** a livello di servizio (se non lo passi, l'applicazione procede comunque). **Non dare per scontato che ogni applicazione accetti un hash.**
+- **Il pannello può imporre protezioni più severe delle chiamate di servizio grezze.** Alcune azioni che dal pannello sono forzate a prova a vuoto possono invece essere eseguite con una chiamata di servizio diretta. Le automazioni e le chiamate manuali possono quindi aggirare parte della guida del pannello.
+- **Backup `.bak` automatici** — i tre servizi che scrivono file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`) creano automaticamente una copia `<file>.bak_...` prima di sovrascrivere.
+- **Il rollback è limitato, non universale** (vedi §16).
+
+> ⚠️ **Quattro avvertenze da non dimenticare.**
+> 1. Non automatizzare mai `execute` alla cieca.
+> 2. Non dare per scontato che ogni mutazione richieda `confirm`.
+> 3. Non dare per scontato che ogni applicazione supporti il rollback.
+> 4. Non applicare mai senza aver prima letto il report di prova a vuoto.
+
+---
+
+## 7. Avvio rapido sicuro (dieci minuti)
+
+Prima presa di contatto, **senza applicare nulla**:
+
+1. Apri la vista **Stato**.
+2. Controlla la **sessione Alexa** (deve risultare valida).
+3. **Aggiorna l'inventario** (rilettura della fotografia Alexa).
+4. Genera il **report attenzione** (raccoglie i problemi per priorità).
+5. Apri **Storico** (o **Applica**) e individua l'ultimo report generato.
+6. **Leggi i rilievi** senza applicare alcuna correzione.
+7. **Fermati.**
+
+> Queste operazioni **creano report locali** (è normale). Non modificano né Alexa né Home Assistant. È il modo migliore per prendere confidenza con lo strumento senza alcun rischio.
+
+---
+
+## 8. Routine operativa
+
+Routine pratiche e finite. Tutte iniziano da operazioni di consultazione.
+
+- **Controllo quotidiano rapido:** Stato → sessione Alexa → report attenzione. Se tutto è sereno, hai finito.
+- **Verifica settimanale:** aggiorna inventario → audit Alexa↔HA → prontezza vocale. Leggi i rilievi; pianifica correzioni solo se necessario.
+- **Dopo aver aggiunto/rimosso un dispositivo Alexa:** aggiorna inventario → drift post-discovery → verifica che compaia/scompaia come atteso.
+- **Dopo aver cambiato stanze/gruppi Alexa:** aggiorna inventario → elenco stanze → audit Alexa↔HA.
+- **Dopo aver cambiato aree in Home Assistant:** audit Alexa↔HA → eventuale suggerimento aree; valuta se allineare.
+- **Dopo aver modificato `alexa.yaml`:** audit dell'esposizione → anteprima → (se serve) applica con conferma.
+- **Dopo aver modificato `ignore.yaml` o `semantic_devices.yaml`:** valida la policy → anteprima → (se serve) applica.
+- **Dopo una nuova autenticazione di AMP:** controlla la sessione Alexa; se valida, aggiorna l'inventario.
+- **Dopo un aggiornamento di Home Assistant:** verifica che il pannello sia presente, la sessione valida e l'inventario leggibile.
+
+---
+
+## 9. Interpretare gli stati
+
+Come leggere ciò che il pannello ti mostra (senza citare messaggi d'errore non verificati):
+
+- **Sano (healthy)** — sessione valida, pochi o nessun rilievo critico. Nessuna azione necessaria.
+- **Attenzione (attention)** — rilievi non critici (es. nomi ambigui, qualche dispositivo senza stanza). Pianifica una correzione con calma.
+- **Critico (critical)** — problemi che richiedono intervento (es. sessione non valida, molti dispositivi non raggiungibili).
+- **Report vecchio (stale)** — stai guardando dati non aggiornati: rigenera prima di decidere.
+- **Report mai generato** — la sezione è vuota perché non hai ancora eseguito l'operazione che lo produce.
+- **Inventario parziale** — la lettura da Alexa è incompleta (spesso per sessione instabile o throttling): non applicare correzioni su una fotografia parziale.
+- **Sessione fallita** — AMP non ha una sessione valida: il problema è a monte, si risolve in AMP.
+- **Throttling** — Amazon sta limitando le richieste: attendi e riprova più tardi, non insistere.
+- **Dispositivo Alexa/AMP previsto come non disponibile** — un dispositivo noto per essere offline: non è un errore di ASM.
+- **Guasto dell'intera integrazione** — il pannello non carica o i servizi non rispondono: vedi Troubleshooting (§18).
+- **Entità diagnostiche vecchie/orfane** — dopo una migrazione di dominio possono restare vecchie entità: non indicano un guasto in sé.
+- **Numero di rilievi ≠ guasto di servizio** — un alto numero di rilievi segnala cose da sistemare, non necessariamente un malfunzionamento dello strumento.
+
+---
+
+## 10. Casi pratici
+
+Ogni caso segue la stessa struttura. Il "livello di rischio" si riferisce all'azione **massima** descritta; le prime azioni restano sempre sicure.
+
+### A. Verificare la sessione Alexa
+- **Situazione:** vuoi sapere se ASM può ancora leggere Alexa.
+- **Cosa significa probabilmente:** controllo di routine, o sospetto che AMP sia scaduto.
+- **Dove andare:** Stato.
+- **Prima azione sicura:** controlla la sessione Alexa.
+- **Report/risultato atteso:** esito di sessione valida/non valida (crea un report locale).
+- **Eventuale correzione:** se non valida, ri-autentica AMP.
+- **Come verificare:** ripeti il controllo.
+- **Ripristino/limite:** nessuna mutazione, nulla da annullare.
+- **Rischio:** basso.
+
+### B. Aggiornare l'inventario
+- **Situazione:** vuoi la fotografia aggiornata dei dispositivi Alexa.
+- **Cosa significa:** stai per rileggere, non modificare.
+- **Dove andare:** Inventario.
+- **Prima azione sicura:** aggiorna inventario.
+- **Report/risultato atteso:** un report `inventory_*.json` con conteggi aggiornati.
+- **Eventuale correzione:** nessuna.
+- **Come verificare:** i conteggi corrispondono alle attese.
+- **Ripristino/limite:** nessuna mutazione Alexa; resta un report sul disco.
+- **Rischio:** basso.
+
+### C. Nuovo dispositivo non visibile
+- **Situazione:** hai aggiunto un dispositivo ma Alexa non lo vede.
+- **Cosa significa:** potrebbe mancare la discovery Amazon, o l'esposizione via `alexa.yaml`.
+- **Dove andare:** Inventario, poi Voce/YAML.
+- **Prima azione sicura:** aggiorna inventario e verifica se compare.
+- **Report/risultato atteso:** presenza/assenza dell'endpoint.
+- **Eventuale correzione:** se serve, avvia discovery Amazon (§13), oppure correggi l'esposizione.
+- **Come verificare:** drift post-discovery / audit esposizione.
+- **Ripristino/limite:** la **discovery Amazon non è annullabile**.
+- **Rischio:** medio (se avvii la discovery).
+
+### D. Alexa e HA non concordano
+- **Situazione:** un dispositivo appare diverso tra Alexa e Home Assistant.
+- **Cosa significa:** disallineamento tra le due superfici.
+- **Dove andare:** Stato/Applica.
+- **Prima azione sicura:** esegui l'audit Alexa↔HA.
+- **Report/risultato atteso:** elenco delle differenze.
+- **Eventuale correzione:** prepara un piano di riparazione (anteprima), poi applica se convincente.
+- **Come verificare:** ripeti l'audit dopo l'applicazione.
+- **Ripristino/limite:** il piano di riparazione ha azioni reversibili (rinomina, appartenenza) tramite rollback; le eventuali eliminazioni no.
+- **Rischio:** alto (se applichi).
+
+### E. Dispositivo senza stanza
+- **Situazione:** un dispositivo non appartiene ad alcuna stanza Alexa.
+- **Dove andare:** Stanze.
+- **Prima azione sicura:** triage dei "senza stanza".
+- **Report/risultato atteso:** suggerimenti di collocazione.
+- **Eventuale correzione:** editor di assegnazione → piano di allineamento → (se serve) applica.
+- **Come verificare:** elenco stanze aggiornato.
+- **Ripristino/limite:** l'appartenenza gruppi è reversibile (ADD/REMOVE hanno azione inversa); vedi §12 per la cautela sul rollback automatico.
+- **Rischio:** medio/alto.
+
+### F. Stanza Alexa errata
+- **Situazione:** un dispositivo è nella stanza Alexa sbagliata.
+- **Dove andare:** Stanze.
+- **Prima azione sicura:** editor appartenenza + piano di allineamento (anteprima).
+- **Report/risultato atteso:** azioni proposte (sicure/da verificare/bloccate).
+- **Eventuale correzione:** applica il piano (mutazione Alexa: appartenenza gruppi).
+- **Come verificare:** elenco stanze.
+- **Ripristino/limite:** ri-sincronizzazione inversa manuale (non contare su un rollback automatico garantito, §12).
+- **Rischio:** alto.
+
+### G. Area Home Assistant errata
+- **Situazione:** l'area di un'entità in HA è sbagliata.
+- **Cosa significa:** qui il bersaglio è **Home Assistant**, non Alexa.
+- **Dove andare:** Stanze.
+- **Prima azione sicura:** suggerimenti di aree (anteprima).
+- **Report/risultato atteso:** proposte di riassegnazione area.
+- **Eventuale correzione:** applica i suggerimenti di area (**mutazione HA**).
+- **Come verificare:** controlla l'area dell'entità in HA.
+- **Ripristino/limite:** reversibile (riassegnazione area inversa tramite rollback).
+- **Rischio:** medio/alto.
+
+### H. Gruppo Alexa incoerente
+- **Situazione:** un gruppo Alexa contiene membri inattesi.
+- **Dove andare:** Stanze / Inventario.
+- **Prima azione sicura:** elenco stanze/gruppi + audit.
+- **Report/risultato atteso:** composizione del gruppo.
+- **Eventuale correzione:** aggiungi/rimuovi membri (mutazione Alexa, solo `execute`).
+- **Come verificare:** rileggi l'elenco stanze.
+- **Ripristino/limite:** aggiunta e rimozione sono l'una l'inversa dell'altra (reversibili).
+- **Rischio:** medio.
+
+### I. Comandi vocali non pronti
+- **Situazione:** alcuni comandi vocali non funzionano.
+- **Dove andare:** Voce/YAML, Stato.
+- **Prima azione sicura:** verifica di prontezza vocale + report comandi.
+- **Report/risultato atteso:** elenco dei problemi (nomi ambigui, doppioni).
+- **Eventuale correzione:** rinomina consigliata o correzione esposizione.
+- **Come verificare:** ripeti la verifica di prontezza.
+- **Ripristino/limite:** la rinomina è reversibile (rinomina all'indietro).
+- **Rischio:** medio.
+
+### J. `alexa.yaml` con voci orfane
+- **Situazione:** `alexa.yaml` contiene voci che non corrispondono più a nulla.
+- **Dove andare:** Voce/YAML.
+- **Prima azione sicura:** audit dell'esposizione.
+- **Report/risultato atteso:** voci orfane / entità mancanti.
+- **Eventuale correzione:** piano di pulizia → anteprima file → piano approvato → applica.
+- **Come verificare:** ripeti l'audit.
+- **Ripristino/limite:** l'applicazione crea un backup `.bak`; **non** esiste un rollback di servizio → ripristino manuale dal `.bak`.
+- **Rischio:** alto.
+
+### K. Escludere un dispositivo tramite `ignore.yaml`
+- **Situazione:** vuoi che ASM ignori un dispositivo.
+- **Dove andare:** Voce/YAML o Strumenti.
+- **Prima azione sicura:** valida la policy attuale.
+- **Report/risultato atteso:** conferma di validità.
+- **Eventuale correzione:** editor policy → anteprima → piano approvato → applica (scrive `ignore.yaml`).
+- **Come verificare:** rivalida la policy.
+- **Ripristino/limite:** backup `.bak` automatico; nessun rollback di servizio → ripristino manuale.
+- **Rischio:** alto.
+
+### L. Dispositivo multi-funzione tramite `semantic_devices.yaml`
+- **Situazione:** un dispositivo con più funzioni è gestito male.
+- **Dove andare:** Compatibilità Alexa.
+- **Prima azione sicura:** audit dispositivi complessi + modello semantico.
+- **Report/risultato atteso:** ricostruzione delle funzioni.
+- **Eventuale correzione:** wizard funzione principale → applica policy semantica (scrive `semantic_devices.yaml`).
+- **Come verificare:** rivedi il modello semantico.
+- **Ripristino/limite:** backup `.bak`; **niente hash** per questo servizio; nessun rollback di servizio.
+- **Rischio:** alto.
+
+### M. AMP richiede nuova autenticazione
+- **Situazione:** la sessione Alexa non è più valida.
+- **Cosa significa:** il problema è in AMP, non in ASM.
+- **Dove andare:** Stato (per confermare), poi AMP.
+- **Prima azione sicura:** controlla la sessione Alexa.
+- **Report/risultato atteso:** sessione non valida.
+- **Eventuale correzione:** ri-autentica AMP (fuori da ASM).
+- **Come verificare:** ricontrolla la sessione in ASM.
+- **Ripristino/limite:** nessuna mutazione lato ASM.
+- **Rischio:** basso (lato ASM).
+
+### N. Report vecchi o eccessivi
+- **Situazione:** troppi report accumulati.
+- **Dove andare:** Storico.
+- **Prima azione sicura:** pulizia report **in prova a vuoto**.
+- **Report/risultato atteso:** elenco di ciò che verrebbe eliminato.
+- **Eventuale correzione:** conferma la pulizia (`execute`+`confirm`).
+- **Come verificare:** l'elenco report è ridotto come atteso.
+- **Ripristino/limite:** **cancellazione definitiva, nessun rollback.**
+- **Rischio:** alto (in esecuzione reale).
+
+### O. Azione rifiutata o bloccata
+- **Situazione:** un'azione risulta "bloccata".
+- **Cosa significa probabilmente:** hai chiesto `execute` senza `confirm`, o un percorso file non consentito.
+- **Dove andare:** Applica.
+- **Prima azione sicura:** rileggi il report e le azioni "bloccate".
+- **Report/risultato atteso:** motivo del blocco.
+- **Eventuale correzione:** fornisci la conferma richiesta, o correggi il percorso/parametro.
+- **Come verificare:** ripeti in prova a vuoto.
+- **Ripristino/limite:** nessuna mutazione avvenuta (per questo è "bloccata").
+- **Rischio:** basso.
+
+### P. Source hash non corrispondente
+- **Situazione:** un'applicazione viene rifiutata per hash non corrispondente.
+- **Cosa significa:** il report è cambiato dopo la tua revisione (riguarda solo `apply_policy` e `apply_alexa_yaml_plan`).
+- **Dove andare:** Applica.
+- **Prima azione sicura:** rigenera il report e **rivedilo di nuovo**.
+- **Report/risultato atteso:** nuovo report con nuovo hash consigliato.
+- **Eventuale correzione:** copia il nuovo hash e riapplica.
+- **Come verificare:** l'applicazione procede.
+- **Ripristino/limite:** nessuna mutazione avvenuta finché l'hash non combacia.
+- **Rischio:** basso (il controllo ti protegge).
+
+### Q. Modifica applicata con risultato inatteso
+- **Situazione:** hai applicato qualcosa ma il risultato non è quello atteso.
+- **Dove andare:** Applica/Storico.
+- **Prima azione sicura:** apri il **report di applicazione** e leggi cosa è stato eseguito.
+- **Report/risultato atteso:** esito per singola azione.
+- **Eventuale correzione:** se le azioni sono reversibili, usa il rollback (§16); altrimenti recupero manuale.
+- **Come verificare:** ri-esegui l'audit della superficie toccata.
+- **Ripristino/limite:** dipende dal tipo di azione (rinomina/appartenenza reversibili; eliminazioni no).
+- **Rischio:** alto.
+
+### R. Eliminazione endpoint/gruppo eseguita per errore
+- **Situazione:** hai eliminato un dispositivo o un gruppo Alexa.
+- **Cosa significa:** operazione **irreversibile** dallo strumento.
+- **Dove andare:** —
+- **Prima azione sicura:** fermati; non insistere.
+- **Report/risultato atteso:** report di eliminazione.
+- **Eventuale correzione:** **nessun rollback e nessuna ricreazione automatica** (né ASM né AMP la offrono). Un **gruppo** eliminato va ricreato tramite l'**interfaccia di gestione Alexa**; un **endpoint** eliminato va recuperato **ripristinando/riabilitando l'integrazione o lo skill/dispositivo di origine** che lo espone, poi eseguendo una discovery dove opportuno.
+- **Come verificare:** aggiorna l'inventario.
+- **Ripristino/limite:** **irreversibile dallo strumento.**
+- **Rischio:** massimo.
+
+### S. Discovery Amazon vs esposizione `alexa.yaml`
+- **Situazione:** non sai se "cercare i dispositivi in Amazon" o "sistemare `alexa.yaml`".
+- **Cosa significa:** sono due cose diverse (vedi §13).
+- **Dove andare:** Inventario (discovery) vs Voce/YAML (esposizione).
+- **Prima azione sicura:** parti sempre da audit/consultazione.
+- **Report/risultato atteso:** capisci quale delle due superfici è il problema.
+- **Eventuale correzione:** discovery (irreversibile) **oppure** piano `alexa.yaml` (con backup).
+- **Come verificare:** drift post-discovery o audit esposizione.
+- **Ripristino/limite:** discovery non annullabile; `alexa.yaml` ripristinabile dal `.bak`.
+- **Rischio:** medio/alto.
+
+### T. Problema Alexa vs problema Home Assistant
+- **Situazione:** non sai se il problema è lato Alexa o lato HA.
+- **Prima azione sicura:** audit Alexa↔HA per localizzare la discrepanza.
+- **Report/risultato atteso:** indicazione di dove diverge.
+- **Eventuale correzione:** se è HA (aree), usa i suggerimenti di area; se è Alexa (stanze/nomi), usa le viste Stanze/Voce.
+- **Come verificare:** ripeti l'audit.
+- **Ripristino/limite:** le mutazioni HA (aree) sono reversibili; per Alexa dipende dall'azione.
+- **Rischio:** medio.
+
+---
+
+## 11. Quattro workflow guidati completi
+
+Ogni workflow parte da operazioni di lettura, crea un report/anteprima, prevede un **punto di revisione esplicito** e **si ferma prima della mutazione** salvo tua decisione deliberata.
+
+### Workflow 1 — "Ho aggiunto un dispositivo e voglio controllare che sia gestito correttamente"
+1. **Osserva:** apri Stato, controlla la sessione Alexa.
+2. **Leggi:** aggiorna l'inventario (report `inventory_*.json`).
+3. **Confronta:** genera il drift post-discovery per vedere cosa è cambiato.
+4. **Verifica prontezza:** esegui la verifica di prontezza vocale.
+5. **⏸ Punto di revisione:** il dispositivo compare? ha una stanza? il nome è chiaro?
+6. **Solo se serve** e deliberatamente: correggi (stanza o nome) partendo sempre da un'anteprima.
+7. **Dopo l'applicazione:** ripeti audit/prontezza sulla parte toccata.
+8. **Limiti di rollback:** rinomina e appartenenza sono reversibili; una discovery Amazon no.
+
+### Workflow 2 — "Alexa e Home Assistant non concordano sulla stanza"
+1. **Osserva:** audit Alexa↔HA.
+2. **Localizza:** capisci se la stanza sbagliata è lato **Alexa** o l'area lato **HA**.
+3. **Prepara:** genera il piano adatto in anteprima (piano stanze Alexa **oppure** suggerimenti aree HA).
+4. **⏸ Punto di revisione:** leggi le azioni sicure/da verificare/bloccate.
+5. **Applica solo il bersaglio giusto:** `sync_rooms_from_ha_areas` cambia **Alexa** (appartenenza gruppi); i suggerimenti di area cambiano **HA**. Non confonderli.
+6. **Verifica:** elenco stanze (per Alexa) o area dell'entità (per HA).
+7. **Limiti di rollback:** l'appartenenza gruppi ADD/REMOVE è reversibile ma per il sync stanze usa la **ri-sincronizzazione inversa manuale** (§12); le aree HA sono riassegnabili.
+
+### Workflow 3 — "Il pannello segnala problemi nei comandi vocali"
+1. **Osserva:** Stato → prontezza vocale.
+2. **Leggi:** report comandi vocali e superfici raggiungibili.
+3. **Capisci la causa:** nome ambiguo? doppione? dispositivo senza stanza? esposizione mancante?
+4. **⏸ Punto di revisione:** una sessione sana **non** garantisce comandi vocali sani: distingui i due piani.
+5. **Prepara la correzione:** rinomina consigliata (anteprima) o piano esposizione.
+6. **Applica** solo dopo revisione.
+7. **Verifica:** ripeti la verifica di prontezza.
+8. **Limiti di rollback:** rinomina reversibile; scrittura `alexa.yaml` ripristinabile solo dal `.bak`.
+
+### Workflow 4 — "Voglio fare pulizia dei report senza cancellare nulla per errore"
+1. **Osserva:** apri Storico, guarda quanti report ci sono.
+2. **Prova a vuoto:** esegui la pulizia report **senza** esecuzione reale.
+3. **⏸ Punto di revisione:** leggi con attenzione l'elenco di ciò che verrebbe eliminato e quanti ne verrebbero conservati.
+4. **Decidi:** procedi solo se l'elenco è quello che vuoi davvero eliminare.
+5. **Esegui:** conferma (`execute`+`confirm`).
+6. **Verifica:** l'elenco è ridotto come previsto.
+7. **Limiti di rollback:** **la cancellazione è definitiva, non c'è rollback.** In caso di dubbio, non eseguire.
+
+---
+
+## 12. Stanze Alexa e aree Home Assistant
+
+È l'area in cui è più facile fare confusione, quindi va detto con precisione: **"sincronizzare le stanze" può voler dire due cose diverse, su due sistemi diversi.**
+
+- **`sync_rooms_from_ha_areas`** modifica **Alexa**: agisce **solo sull'appartenenza ai gruppi**, con operazioni di **aggiunta (ADD)** e **rimozione (REMOVE)** dei membri. **Non** crea gruppi, **non** li rinomina, **non** li elimina.
+- **`apply_ha_area_suggestions`** modifica **Home Assistant**: cambia l'**area assegnata alle entità** nel registro di HA. Non tocca Alexa.
+
+Non descrivere mai genericamente queste due operazioni come "sincronizzo le stanze": indica sempre **quale** sistema stai cambiando.
+
+> ⚠️ **Rollback del sync stanze non garantito.** Le operazioni ADD/REMOVE hanno, come tipo di azione, un'inversa; tuttavia non è verificato che un report di `sync_rooms_from_ha_areas` sia direttamente ripristinabile con il servizio di rollback. **Per annullare una sincronizzazione stanze, esegui una ri-sincronizzazione inversa/manuale; non contare su un rollback automatico.** Al contrario, la riassegnazione delle aree HA è reversibile.
+
+---
+
+## 13. Esposizione, discovery e voce
+
+Quattro concetti spesso confusi. Tenerli distinti evita errori costosi.
+
+- **Aggiornare l'inventario** — rilettura della fotografia Alexa. È una lettura (con report). Non cambia nulla.
+- **Discovery Amazon (`start_discovery`)** — chiede ad Amazon di **cercare nuovi dispositivi**. È un'operazione **lato Amazon** e **non può essere annullata**. Richiede `execute`+`confirm`.
+- **Esposizione via `alexa.yaml`** — decide *quali* dispositivi Alexa vede, tramite un **file locale protetto**. Modificabile con anteprima, piano e applicazione (con backup `.bak`).
+- **Prontezza vocale** — verifica che i comandi vocali funzionino (nomi, doppioni, raggiungibilità).
+- **Anteprima di compatibilità nativa** — simula come i dispositivi apparirebbero/risponderebbero via bridge nativo, **senza inviare comandi reali**.
+
+Due verità utili:
+- **Una sessione sana non garantisce una buona prontezza vocale.** Puoi essere connesso e avere comunque nomi ambigui o dispositivi non raggiungibili a voce.
+- **Un inventario corretto non garantisce un'esposizione corretta.** Alexa può "vedere" i dispositivi nell'inventario ma esporli male a causa di `alexa.yaml`.
+
+---
+
+## 14. File di configurazione e policy
+
+| File | Scopo | Necessario? | Editor tipico | ASM lo scrive? | Backup | Source hash | Rollback/recupero | Verifica |
+|---|---|---|---|---|---|---|---|---|
+| `alexa.yaml` | Esposizione HAASKA/AASKA: cosa vede Alexa | Opzionale | Voce/YAML (piano) | Sì (`apply_alexa_yaml_plan`) | Sì `.bak` | Sì (opzionale) | Nessun rollback di servizio → ripristino manuale dal `.bak` | Audit esposizione |
+| `ignore.yaml` | Regole di esclusione (cosa ignorare) | Opzionale | Voce/YAML o Strumenti (piano) | Sì (`apply_policy`) | Sì `.bak` | Sì (opzionale) | Ripristino manuale dal `.bak` | Valida policy |
+| `semantic_devices.yaml` | Dispositivi multi-funzione | Opzionale | Compatibilità Alexa (piano) | Sì (`apply_semantic_policy`) | Sì `.bak` | **No** | Ripristino manuale dal `.bak` | Valida policy semantica |
+| `output_dir` | Cartella dei report (relativa a `<config>`) | Opzionale (predefinito `alexa_surface_manager`) | Config-flow / Configura | No (vi scrive i report) | — | — | — | Verifica presenza report |
+| `room_name_map` | Mappa **nome area HA → nome stanza Alexa** (chiave = area HA, valore = stanza Alexa; verificato in `_alexa_room_name_for_area`) | Opzionale | Config-flow (JSON) | No | — | — | — | Audit stanze |
+
+> Usa il valore predefinito di `output_dir` (`alexa_surface_manager`). Se la tua installazione ne usa un altro per motivi storici, tienine conto ma non cambiarlo senza necessità.
+
+---
+
+## 15. Applicare una modifica in sicurezza
+
+Lista di controllo rigorosa. Non saltare passaggi.
+
+1. **Report fresco:** rigenera il report/audit pertinente (dati vecchi = decisioni sbagliate).
+2. **Ispeziona il bersaglio esatto:** capisci se cambierai **Alexa**, **Home Assistant** o un **file protetto**.
+3. **Genera l'anteprima (dry-run):** produci il piano senza eseguire.
+4. **Rivedi le azioni:** leggi le azioni sicure, quelle da verificare e quelle **bloccate**.
+5. **Cattura l'hash consigliato** dove disponibile (`apply_policy`, `apply_alexa_yaml_plan`).
+6. **Fai il backup** del file/stato rilevante (oltre al `.bak` automatico dei writer protetti).
+7. **Esegui solo il piano approvato:** `execute` (e `confirm`/`EXECUTE` dove richiesto).
+8. **Verifica la superficie toccata:** l'audit giusto per ciò che hai cambiato (non solo la sessione).
+9. **Conserva il report di esecuzione:** ti serve per un eventuale rollback o analisi.
+10. **Rollback/recupero solo dove supportato** (vedi §16).
+
+Distingui i tipi di modifica: **rinomina / appartenenza gruppi** (reversibili, spesso solo `execute`), **scrittura file protetti** (backup `.bak`, no rollback di servizio), **eliminazioni** (irreversibili, `execute`+`confirm`), **discovery** (irreversibile, lato Amazon), **mutazioni aree HA** (reversibili).
+
+---
+
+## 16. Ripristino e irreversibilità
+
+**Reversibile o parzialmente reversibile:**
+- rinomina di endpoint / gruppo;
+- appartenenza a un gruppo (aggiunta/rimozione);
+- assegnazione area in Home Assistant;
+- alcune azioni dei piani di riparazione/autofix (quelle di rinomina/appartenenza).
+
+**Recuperabile dal backup `.bak` (nessun rollback di servizio, ma NON irreversibile):**
+- l'applicazione su file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`): non esiste un rollback di servizio, ma il file è **recuperabile ripristinando la copia `.bak_...`** creata automaticamente prima della scrittura. Questa **non** è un'operazione irreversibile come le eliminazioni.
+
+**Non reversibile — nessun recupero automatico né dal `.bak`:**
+- `delete_endpoint` — eliminazione dispositivo Alexa;
+- `delete_group` — eliminazione gruppo Alexa;
+- `prune_reports` — cancellazione dei report;
+- `start_discovery` — discovery Amazon.
+
+Per i tre writer di file protetti, il recupero consiste nel **rinominare/copiare il file `.bak_...`** al posto di quello corrente.
+
+> ⚠️ **`rollback_apply_report` — leggere con attenzione.**
+> - Il gate dell'handler è **solo `execute`**: **non** c'è `confirm`, né nello schema né nel codice.
+> - Dal **pannello è forzato a prova a vuoto**: per eseguirlo davvero serve una **chiamata di servizio diretta** con `execute: true`.
+> - Ripristina **solo** le azioni che nel report originale risultano eseguite con successo (`EXECUTED`+ok); le altre vengono saltate.
+> - **Non ricrea eliminazioni:** dispositivi o gruppi cancellati non tornano.
+> Usalo consapevolmente: è uno strumento di ripristino mirato, non un "annulla tutto".
+
+---
+
+## 17. Report e storico
+
+- **Famiglie di report:** *audit* (verifiche), *anteprima/staging* (piani ed editor), *applicazione* (esiti di esecuzione), *rollback* (esiti di ripristino).
+- **Nomi e date:** i report hanno nomi con prefisso per tipo e un riferimento temporale (es. un file di inventario con marca temporale). Non memorizzare i nomi esatti: consultali dallo Storico.
+- **Freschezza:** prima di decidere, assicurati che il report sia recente; in caso di dubbio, rigenera.
+- **Storico:** la vista Storico elenca e riepiloga i report disponibili.
+- **Crescita dello spazio:** i report si accumulano; possono occupare spazio nel tempo.
+- **Pulizia sicura:** esegui sempre `prune_reports` prima in **prova a vuoto**; l'esecuzione reale è **definitiva**.
+- **Privacy:** i report contengono dati reali non mascherati. **Non pubblicarli**; redigi (oscura) tutto prima di condividere qualsiasi estratto.
+
+---
+
+## 18. Troubleshooting
+
+Albero decisionale pratico (usa messaggi generici; non citare stringhe d'errore non verificate).
+
+1. **Il pannello non compare** → verifica di essere amministratore e che l'integrazione sia caricata; riavvia HA se necessario.
+2. **Integrazione non caricata** → controlla i log di HA per l'avvio dell'integrazione; verifica che AMP sia presente.
+3. **AMP in errore di setup** → risolvi prima AMP: ASM dipende da esso.
+4. **Serve OTP / nuova autenticazione** → completa la ri-autenticazione in AMP, poi ricontrolla la sessione in ASM.
+5. **Servizio non disponibile** → verifica che l'integrazione sia attiva e che tu stia usando il dominio corrente `alexa_surface_manager`.
+6. **Report mancante** → non hai ancora eseguito l'operazione che lo genera: eseguila.
+7. **Report vecchio** → rigenera prima di interpretarlo.
+8. **Inventario parziale** → probabile sessione instabile o throttling: attendi e riprova; non applicare correzioni su dati parziali.
+9. **Throttling di Amazon** → riduci la frequenza delle richieste, riprova più tardi.
+10. **Azione rifiutata/bloccata** → mancava `confirm`, o un parametro non valido: rivedi e riprova in prova a vuoto.
+11. **Hash non corrispondente** → il report è cambiato: rigenera, rivedi, riapplica con il nuovo hash.
+12. **Percorso protetto rifiutato** → stai puntando fuori dalla cartella consentita sotto `<config>`: correggi il percorso.
+13. **Mutazione riuscita solo in parte** → apri il report di esecuzione, individua le azioni fallite, valuta rollback (dove reversibile) o recupero manuale.
+14. **Vecchi ID entità dopo una migrazione di dominio** → normale; le vecchie entità diagnostiche possono restare orfane senza indicare un guasto.
+15. **Integrazioni non correlate in errore dopo un riavvio** → verifica che il problema sia effettivamente legato ad ASM prima di attribuirglielo; spesso è indipendente.
+
+---
+
+## 19. Privacy e sicurezza
+
+I report e i dati di ASM contengono informazioni sensibili:
+- **nomi dei dispositivi**, **stanze**, **metadati a livello di account**;
+- **identificatori di endpoint** e **ID entità**;
+- **percorsi dei report**;
+- eventuali **payload Alexa grezzi**;
+- **cookie / token / dati di sessione** (gestiti da AMP, mai stampati da ASM).
+
+Regole:
+- **Non pubblicare report grezzi.**
+- **Redigi (oscura) tutto** prima di aprire una issue su GitHub.
+- **L'API REST di Home Assistant non ha bisogno di esposizione pubblica**: l'amministrazione va fatta tramite un endpoint interno e affidabile.
+- **Non incollare mai token, cookie o dati di sessione** in prompt, documenti o issue.
+
+ASM non scrive mai in `.storage` di HA e non memorizza credenziali Amazon: **legge e riutilizza il materiale di autenticazione di AMP senza modificarne i file di sessione.** Quanto ai log: **ASM sanifica i campi noti di credenziali/sessione e verifica con test i percorsi di fuga di segreti**; tuttavia **i report grezzi possono comunque contenere metadati sensibili** di dispositivi e account. **Ispeziona e redigi sempre report e log prima di condividerli.**
+
+---
+
+## 20. Limitazioni note
+
+- **API Amazon private e non documentate:** possono cambiare o rompersi senza preavviso.
+- **Dipendenza obbligatoria da Alexa Media Player.**
+- **Possibile "drift" lato Amazon:** ciò che oggi funziona può cambiare.
+- **Nessuna garanzia di compatibilità permanente.**
+- **Validazione clean-install su seconda istanza rimandata (R1-C):** ASM gira su una sola installazione verificata.
+- **Setup multi-account e regioni Amazon non verificati.**
+- **Fuori ambito:** onboarding di un account Amazon, configurazione HAASKA/skill/AWS.
+- **Nessun rollback universale:** eliminazioni, pulizia report e discovery sono irreversibili.
+- **Nessuna migrazione automatica** da un eventuale dominio interno precedente.
+
+---
+
+## 21. Glossario
+
+| Termine (manuale) | Termine interno/inglese | Significato conciso | Conseguenza pratica |
+|---|---|---|---|
+| Superficie Alexa | Alexa surface | Ciò che Amazon espone del tuo account | È l'oggetto di lavoro di ASM |
+| Inventario | inventory | Fotografia di endpoint/stanze/associazioni | Aggiornalo prima di decidere |
+| Verifica | audit | Confronto tra due realtà | Segnala, non cambia |
+| Rilievo | finding | Singolo problema individuato | Va valutato, non applica nulla |
+| Anteprima | preview / dry-run | Prova a vuoto di una modifica | Nessun effetto reale |
+| Artefatto di staging | staging artifact | File di lavoro che prepara una modifica | Non è ancora una modifica |
+| Applica | apply / execute | Esecuzione reale | Richiede gate; può essere irreversibile |
+| Conferma | confirm | Secondo consenso richiesto da alcuni servizi | Non tutti i servizi lo richiedono |
+| Impronta report | source hash | Controllo che il piano sia quello approvato | Solo 2 servizi, opzionale |
+| Copia di sicurezza | `.bak` backup | Copia automatica prima di sovrascrivere | Serve per il ripristino manuale |
+| Ripristino | rollback | Annullamento di un'azione | Limitato, non universale |
+| File protetto | protected file | `alexa.yaml`/`ignore.yaml`/`semantic_devices.yaml` | Scrittura controllata con backup |
+| Prontezza vocale | voice readiness | Idoneità ai comandi vocali | Indipendente dalla salute sessione |
+
+---
+
+## 22. Scheda rapida
+
+**Prime tre azioni diagnostiche (sempre sicure):**
+1. Stato → controlla sessione Alexa.
+2. Inventario → aggiorna inventario.
+3. Stato → report attenzione.
+
+**Flusso sicuro:** inventario → audit → anteprima → revisione → applica (con conferma) → verifica → (rollback se supportato).
+
+**Lista di controllo per una mutazione:** report fresco → bersaglio esatto → anteprima → rivedi bloccati → cattura hash (dove c'è) → backup → esegui solo l'approvato → verifica la superficie → conserva il report → rollback solo se supportato.
+
+**Azioni irreversibili (nessun recupero automatico):** `delete_endpoint`, `delete_group`, `prune_reports`, `start_discovery`.
+**Senza rollback ma recuperabili dal `.bak`:** le scritture su file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`).
+
+**File da non sovrascrivere alla leggera:** `alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml` (fai sempre affidamento sul `.bak`).
+
+**Se AMP fallisce:** il problema è a monte → ri-autentica in AMP, poi ricontrolla la sessione in ASM.
+
+**Condizioni di stop d'emergenza:** inventario parziale, throttling, risultato di un'applicazione inatteso → **fermati, non insistere**, leggi il report, valuta il recupero.
+
+**Dove vivono i report:** sotto `<config>/<output_dir>/` (predefinito `alexa_surface_manager`), in locale. Non condividerli grezzi.
+
+---
+
+*Fine del manuale operativo. Vedi il [riferimento dei servizi](RIFERIMENTO_SERVIZI_IT.md) per i 59 servizi per l’utente e il controller interno.*

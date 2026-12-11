@@ -1,0 +1,55 @@
+{
+  "normal": {
+    "rows": [
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Lampada Studio", "entity": "light.studio_lamp", "manufacturer": "Home Assistant", "reason": "no_area", "actions": [{"service": "add_endpoint_to_group", "data": {"entity_id": "light.studio_lamp"}}], "raw": {}}
+    ],
+    "insightRows": [
+      {"category": "native", "status": "blocked", "area": "Compat", "name": "Sensore Porta", "entity": "binary_sensor.door", "manufacturer": "CONTACT_SENSOR", "detail": "reason: entity_not_in_state_machine", "reason": "entity_not_in_state_machine"},
+      {"category": "yaml", "status": "ha_entity_missing", "area": "YAML", "name": "", "entity": "switch.gone", "manufacturer": "", "detail": "issues: missing", "reason": "included_entity_references_missing_ha_entity"}
+    ],
+    "syncRows": [
+      {"direction": "HA->Alexa", "reportKey": "sync_rooms_from_ha_areas", "status": "add", "name": "Presa Cucina", "entity": "switch.kitchen", "room": "Cucina", "current": "", "detail": "add Cucina", "hasOperation": true}
+    ],
+    "planRows": [
+      {"id": "p1", "reportKey": "build_room_membership_editor", "planName": "Dispositivi nella stanza", "bucket": "safe_actions", "service": "remove_endpoint_from_group", "runService": "remove_endpoint_from_group", "reportPath": "/config/report.json", "target": "Luce Salotto", "entity": "light.living", "risk": "low", "reason": "", "queueable": true, "executeAllowed": true, "data": {}, "actionData": {}, "raw": {}},
+      {"id": "p2", "reportKey": "build_alexa_yaml_plan", "planName": "Dispositivi esposti", "bucket": "manual_review_actions", "service": "yaml_remove_include_entity", "runService": "apply_alexa_yaml_plan", "reportPath": "/config/yaml_plan.json", "target": "", "entity": "switch.gone", "risk": "review", "reason": "remove_include_for_missing_ha_entity", "queueable": true, "executeAllowed": false, "data": {}, "actionData": {}, "yamlPlanAction": true, "raw": {}},
+      {"id": "p3", "reportKey": "build_yaml_cleanup_plan", "planName": "Pulizia esposizione", "bucket": "safe_actions", "service": "yaml_remove_include_entity", "runService": "apply_alexa_yaml_plan", "reportPath": "/config/cleanup.json", "target": "Vecchia Presa", "entity": "switch.old", "risk": "low", "reason": "", "queueable": true, "executeAllowed": false, "data": {}, "actionData": {}, "yamlPlanAction": true, "raw": {}},
+      {"id": "p4", "reportKey": "build_autofix_plan", "planName": "Correzioni proposte", "bucket": "blocked_actions", "service": "rename_endpoint", "runService": "rename_endpoint", "reportPath": "/config/autofix.json", "target": "Termostato", "entity": "climate.thermo", "risk": "high", "reason": "expected_source_hash_mismatch", "queueable": false, "executeAllowed": false, "data": {}, "actionData": {}, "raw": {}}
+    ],
+    "applyRows": [
+      {"id": "a1", "reportKey": "apply_policy", "reportName": "Applica regole", "status": "ERROR", "service": "apply_policy", "target": "Regole", "entity": "", "reason": "session_expired", "ok": "no", "raw": {}}
+    ]
+  },
+  "fallbacks": {
+    "rows": [
+      {"section": "ha_area_mismatches", "status": "area_mismatch", "room": "Bagno", "name": "", "entity": "light.bath", "manufacturer": "", "reason": "", "actions": [], "raw": {}},
+      {"section": "ha_entity_missing", "status": "ha_entity_missing", "room": "", "name": "", "entity": "", "manufacturer": "", "reason": "", "actions": [], "raw": {}}
+    ],
+    "insightRows": [],
+    "syncRows": [],
+    "planRows": [],
+    "applyRows": []
+  },
+  "many": {
+    "rows": [
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Dev 1", "entity": "light.d1", "manufacturer": "", "reason": "", "actions": [], "raw": {}},
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Dev 2", "entity": "light.d2", "manufacturer": "", "reason": "", "actions": [], "raw": {}},
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Dev 3", "entity": "light.d3", "manufacturer": "", "reason": "", "actions": [], "raw": {}},
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Dev 4", "entity": "light.d4", "manufacturer": "", "reason": "", "actions": [], "raw": {}},
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Dev 5", "entity": "light.d5", "manufacturer": "", "reason": "", "actions": [], "raw": {}},
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Dev 6", "entity": "light.d6", "manufacturer": "", "reason": "", "actions": [], "raw": {}},
+      {"section": "homeless_endpoints", "status": "homeless", "room": "", "name": "Dev 7", "entity": "light.d7", "manufacturer": "", "reason": "", "actions": [], "raw": {}}
+    ],
+    "insightRows": [],
+    "syncRows": [],
+    "planRows": [],
+    "applyRows": []
+  },
+  "empty": {
+    "rows": [],
+    "insightRows": [],
+    "syncRows": [],
+    "planRows": [],
+    "applyRows": []
+  }
+}

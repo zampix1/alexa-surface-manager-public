@@ -1,0 +1,6 @@
+# Test-time dependencies for the self-contained suite.
+# Home Assistant itself is NOT required; the tests stub it — but the
+# integration's service schemas use real voluptuous at import time.
+PyYAML>=6.0
+voluptuous>=0.15
+Jinja2>=3.1

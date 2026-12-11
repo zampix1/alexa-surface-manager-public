@@ -1,0 +1,64 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Test suite and repository contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        # actions/checkout v7
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Set up Python
+        # actions/setup-python v6.3.0
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.13"
+
+      - name: Set up Node.js
+        # actions/setup-node v6.4.0
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+        with:
+          node-version: "22"
+
+      - name: Install test dependencies
+        run: python -m pip install -r requirements_test.txt
+
+      - name: Integration test suite
+        run: python -m unittest discover -s custom_components/alexa_surface_manager/tests -v
+
+      - name: Portability, privacy and release-package contracts
+        # Includes the secret/private-data scan, the 60-service contract and
+        # the deterministic release ZIP build + content inspection.
+        run: python -m unittest discover -s tests -v
+
+      - name: Compile check
+        run: python -m compileall -q custom_components/alexa_surface_manager tests scripts
+
+      - name: Panel JS syntax check
+        run: python scripts/check_panel_js.py
+
+      - name: Manifest and services validation
+        run: |
+          python - <<'EOF'
+          import json, pathlib, sys
+          import yaml
+          manifest = json.loads(pathlib.Path("custom_components/alexa_surface_manager/manifest.json").read_text(encoding="utf-8"))
+          for key in ("domain", "name", "version", "codeowners", "documentation", "issue_tracker"):
+              assert manifest.get(key), f"manifest missing {key}"
+          services = yaml.safe_load(pathlib.Path("custom_components/alexa_surface_manager/services.yaml").read_text(encoding="utf-8"))
+          assert len(services) == 60, f"service count changed: {len(services)}"
+          json.loads(pathlib.Path("hacs.json").read_text(encoding="utf-8"))
+          print("manifest, services.yaml and hacs.json OK")
+          EOF
+
+      - name: Whitespace check
+        run: git diff --check

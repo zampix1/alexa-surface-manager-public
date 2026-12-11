@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Home Assistant runtime artifacts — never track
+.storage/
+secrets.yaml
+secrets/
+*.db
+*.db-*
+*.log
+home-assistant_v2.*
+
+# Integration runtime output (reports, exports, policies) — root dir only;
+# must NOT match custom_components/alexa_surface_manager/
+/alexa_surface_manager/
+reports/
+*.report.json
+
+# Backups and scratch
+backups/
+backup/
+scratchpad/
+*.bak
+*.orig
+
+# Private fixtures — anything real must never land here
+tests/fixtures_private/
+private/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Node
+node_modules/
+
+# Release build output
+dist/
+
+# Local QA and credentials
+.env
+.env.*
+*.pem
+*.p12
+*.key
+*.har
+*.pcap*
+*.cookie
+*.cookies
+*.zip
+*.bak*
+*.log.*
+*.sqlite*
+*.local.*
+/artifacts/
+/reports-private/

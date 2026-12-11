@@ -1,0 +1,137 @@
+# Alexa Surface Manager
+
+Alexa Surface Manager (ASM) lets a Home Assistant administrator compare
+Alexa's device and room inventory with Home Assistant. Use it to investigate
+duplicate device names, missing room assignments and differences between
+what Home Assistant exposes and what Alexa has actually added.
+
+**Unreleased beta candidate.** A clean installation on a second Home Assistant
+instance is still pending (P0-1). This snapshot has no public release or
+validated HACS installation. Test on an isolated instance with one authenticated
+Alexa Media Player account. Start with the inventory and reports.
+
+**Use read-only analysis during evaluation.** A stored queue may be stale
+even when the panel shows it as executable. The panel may also label a blocked
+preview as generated. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
+
+## Before installing
+
+- **Amazon access.** ASM reuses the authenticated session of Alexa Media Player
+  (AMP) for queries and explicitly requested changes. It has no separate Amazon
+  login. It reads AMP session material without updating AMP's session files.
+  Private Amazon interfaces may change without warning. Review the terms
+  applicable to your account before testing.
+- **Access control.** The panel and its HTTP endpoints check administrator
+  access. Direct Home Assistant service permissions still need validation
+  with a non-admin user. Keep access restricted to trusted administrators.
+  Public exposure of Home Assistant or the panel is unsupported.
+- **Backups.** Back up Home Assistant before installation and before changing
+  configuration. Preserve policy files and reports separately. Restoring a
+  local backup cannot undo changes to the Alexa account, including discovery,
+  device deletion or changes to group membership.
+- **Privacy.** Reports contain sensitive device names, rooms, identifiers and
+  account metadata. Keep reports local. Read the [redaction guidance](SECURITY.md)
+  before sharing any logs, screenshots or diagnostics.
+
+## Installation
+
+The test path uses Home Assistant with config entries and custom panels,
+an administrator account and a working AMP session. A minimum Home Assistant
+version has yet to be verified. No custom skill, `alexa.yaml` or policy file
+is required for inventory or room analysis.
+
+1. Install **Alexa Media Player** (`alexa_media`) and verify that it can
+   access the intended account. Use exactly one configured AMP account.
+2. Copy the complete `custom_components/alexa_surface_manager/` directory
+   into `<config>/custom_components/`. Restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration** and select
+   **Alexa Surface Manager**.
+4. Keep the optional settings at their defaults for the first check. Open
+   the **Alexa Surface Manager** sidebar panel as an administrator.
+
+The integration supports one config entry. Configuration and setup alone do
+not contact Alexa or modify its inventory. See the [installation contract](docs/INSTALLATION_CONTRACT.md)
+for prerequisites, recovery and lifecycle details. If upgrading from a legacy
+domain, follow the [manual migration guide](MIGRATION.md) first.
+
+## First check
+
+In **Developer tools → Actions**, run these actions in order with the default
+settings. Both query Alexa and write local reports without changing Alexa.
+
+1. `alexa_surface_manager.check_alexa_session` checks the AMP session.
+   If authorization fails, sign in again through AMP before continuing.
+2. `alexa_surface_manager.refresh_inventory` reads endpoints, groups and
+   memberships. Check for query errors or incomplete results before
+   interpreting a missing device as a configuration problem.
+
+Start with one room. Compare its Echo, lights and covers with the devices
+listed in Home Assistant. A matching inventory shows how devices are grouped.
+Only an observed command can establish how Alexa interpreted a spoken request.
+
+## What you can investigate
+
+| Question | Where to start |
+| --- | --- |
+| Why does Alexa ask which device I mean? | Review duplicate names, voice targets and rename suggestions. |
+| Is the device in the correct room? | Compare Home Assistant areas with Alexa groups and review proposed membership changes. |
+| Did a device appear after discovery? | Refresh the inventory and compare snapshots. |
+| Which entities does my skill expose? | Audit an existing AASKA/HAASKA-style `alexa.yaml` and preview the proposed edits. |
+| Which findings should I ignore or group together? | Preview the ignore and semantic-device policies before writing files. |
+| What would a native bridge send? | Inspect discovery and directive previews without dispatching commands. |
+
+## Reviewing changes
+
+1. Run a dry run with `execute: false` where available. Review the exact
+   targets, changes and backup options. Stop if a target is ambiguous.
+2. For approved changes, follow the selected action's schema. Direct renames
+   and membership changes take `execute: true`. Deletions also require
+   `confirm: true`. The panel requires typing `EXECUTE` for execution.
+   Keep the same review process for calls made outside the panel.
+3. Read back the affected state. If the result is uncertain, check a fresh
+   inventory before taking any further action. Avoid automatic retries.
+   Recovery varies by action. Some file edits provide a local `.bak`,
+   while cloud deletions and report pruning have no automatic rollback.
+
+## Limits of this candidate
+
+- **Discovery.** Group discovery through the private Amazon API can fail.
+  A separate, optional path uses a configured Home Assistant Smart Home
+  skill to send a targeted `AddOrUpdateReport` event for one eligible entity.
+  Event acceptance alone does not establish that the device appeared in
+  Alexa's inventory.
+- **Room plans.** Ambiguous area names, retired devices and missing room
+  assignments can affect suggestions. Check each target before applying
+  changes. Avoid unattended bulk changes.
+- **Account selection.** Multiple AMP accounts are unsupported. The optional
+  account filter can match more than one entry. Leave it empty on a
+  single-account installation.
+- **Compatibility.** Untested regions, new Amazon account onboarding and
+  custom skill provisioning are outside the beta scope. See the
+  [current validation notes](docs/AI_HANDOFF.md) and [support scope](SUPPORT.md).
+
+## Settings and removal
+
+Use **Configure** to change the optional `output_dir` for reports (default
+`alexa_surface_manager` under `<config>`) or `room_name_map` (a JSON
+object mapping Home Assistant area names to Alexa room names).
+
+Unloading an entry leaves the panel and services registered. To uninstall,
+remove the integration in **Settings → Devices & services**, remove
+`<config>/custom_components/alexa_surface_manager/` and restart Home Assistant.
+Reports and policies remain in the configured output directory. Review them
+before manual cleanup. Removing ASM leaves Alexa's inventory and your
+`alexa.yaml` in place.
+
+## Documentation
+
+The PDF editions cover an earlier panel. Use the Markdown reference for the
+current 60 services, including the internal controller. The catalog contains
+59 distinct services. Some have multiple presets or no direct action button.
+
+
+- [Guida rapida in italiano](docs/USO_QUOTIDIANO_IT.md)
+- [Manuale utente](docs/MANUALE_UTENTE_IT.md) · [PDF](docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf)
+- [Riferimento servizi](docs/RIFERIMENTO_SERVIZI_IT.md) · [PDF](docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf)
+- [Contributing and local checks](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+- [Security](SECURITY.md) · [Support](SUPPORT.md) · [Apache 2.0 license](LICENSE)

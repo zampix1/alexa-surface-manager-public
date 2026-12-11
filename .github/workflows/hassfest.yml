@@ -1,0 +1,24 @@
+name: Hassfest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  hassfest:
+    name: Home Assistant hassfest validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        # actions/checkout v7
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Hassfest
+        # home-assistant/actions master @ 2026-06-22
+        uses: home-assistant/actions/hassfest@f4ca6f671bd429efb108c0f2fa0ae8af0215986c
