@@ -26,9 +26,21 @@ has been published.
 - Kept room and inventory summaries available without optional Alexa YAML.
   Reviewed service form fields and validated the native state report input.
 
+### Guided panel and documentation
+
+- Linked proposals to their target and queue. Open the appropriate input
+  form when a skill ID, selection or report is required.
+- Consolidated navigation and removed repeated counters from the mobile
+  header. The catalog distinguishes actions from informational cards.
+- Added a relay and bulb wizard with capability selection, script and
+  Matter modes, and separate previews for the light, semantic relationship
+  and Alexa exposure. Installation remains manual.
+- Updated the Italian guides and reviewed both PDF editions. Recorded the
+  synthetic browser checks separately from the original audit.
+
 ### Before testing
 
 Use a single authenticated Alexa Media Player account. Clean-install testing
-on a second Home Assistant instance and non-admin service permission checks
+on a second Home Assistant instance and live non-admin service permission checks
 are pending. Group discovery can fail. Read the [known limits](README.md#limits-of-this-candidate)
 and [support scope](SUPPORT.md) before making changes.

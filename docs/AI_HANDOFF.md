@@ -27,16 +27,24 @@ and [service matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phases 4–6 run on Windows with Python 3.13 passed 862 tests with 8 skips
-(809 integration cases and 61 repository cases). Seven require non-distributed
+The phases 4–10 run on Windows with Python 3.13 passed 879 tests with 8 skips
+(826 integration cases and 61 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
+
+The synthetic browser review covers nine views at both widths and checks
+the catalog against all 59 user-facing services. The remaining service is for
+configured light templates. The composite light wizard previews three YAML
+fragments. Users still need to review and install the configuration.
+Both Italian PDF editions match the reviewed guides.
 
 ## Before distribution
 
 1. Recheck the new admin, account, plan, report and preview checks on
    isolated HA. Simulations include expired tickets and changed cloud IDs.
-2. Finish navigation, dashboard, composite lights and both guides.
+2. Verify the four queue operations and the guided navigation with real
+   HA contexts on an isolated instance. Test generated light templates
+   with appropriate scripts or a compatible Matter device.
 3. Validate a clean installation on a second HA instance (P0-1). Check
    missing and authenticated Alexa Media Player, configuration, the panel,
    service registration, basic reports, reload and removal. Start with one
@@ -45,6 +53,6 @@ platform. Python compilation and the JavaScript syntax check passed.
    controller capabilities, helper prerequisites and private discovery failures.
    Label unsupported features explicitly. Never infer adoption from an accepted
    event, or physical action from a simulated voice request.
-5. Update the PDF editions, check repository links against the eventual public
+5. Check repository links against the eventual public
    location, run CI on the chosen revision and verify the actual distribution
    artifact. Validate HACS when a public repository is available.

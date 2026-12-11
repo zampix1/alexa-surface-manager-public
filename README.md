@@ -105,9 +105,14 @@ Only an observed command can establish how Alexa interpreted a spoken request.
 - **Room plans.** Ambiguous area names, retired devices and missing room
   assignments can affect suggestions. Check each target before applying
   changes. Avoid unattended bulk changes.
-- **Account selection.** Multiple AMP accounts are unsupported. The optional
-  account filter can match more than one entry. Leave it empty on a
-  single-account installation.
+- **Account selection.** Use one enabled AMP account and leave `account`
+  empty. An explicit selector must match one full email address, ignoring
+  case. Missing, disabled or ambiguous selections stop the operation.
+  Multi-account use remains untested end to end.
+- **Composite lights.** In **Strumenti avanzati**, search for **Crea una luce
+  composta** to pair a relay with a smart bulb. Review the three YAML
+  fragments before installing them manually. Choose the script or Matter
+  mode according to your setup.
 - **Compatibility.** Untested regions, new Amazon account onboarding and
   custom skill provisioning are outside the beta scope. See the
   [current validation notes](docs/AI_HANDOFF.md) and [support scope](SUPPORT.md).
@@ -127,10 +132,10 @@ before manual cleanup. Removing ASM leaves Alexa's inventory and your
 
 ## Documentation
 
-The PDF editions cover an earlier panel. Use the Markdown reference for the
-current 60 services, including the internal controller. The catalog contains
-59 distinct services. Some have multiple presets or no direct action button.
-
+The Italian user manual (22 pages) and service reference (28 pages) cover
+the revised panel. The catalog has 61 cards for 59 distinct services. Some
+services have more than one preset. The remaining service is the internal
+controller used by light templates.
 
 - [Guida rapida in italiano](docs/USO_QUOTIDIANO_IT.md)
 - [Manuale utente](docs/MANUALE_UTENTE_IT.md) · [PDF](docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf)

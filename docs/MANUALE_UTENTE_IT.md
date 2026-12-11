@@ -1,13 +1,13 @@
 # Manuale utente — Alexa Surface Manager
 
-> **Prima di iniziare.** In questo candidato usa le analisi in sola lettura.
-> La coda può conservare modifiche superate e un'anteprima bloccata può apparire
-> riuscita. Leggi la [revisione del pannello](VERIFICA_PANNELLO_IT.md) e la
-> [matrice dei servizi](MATRICE_COMANDI_IT.md) per i limiti riscontrati.
+> **Prima di iniziare.** Questa anteprima tecnica è destinata alle prove in
+> un ambiente isolato. Parti dall'inventario e confronta i dati prima di
+> intervenire. La [revisione del pannello](VERIFICA_PANNELLO_IT.md) e la
+> [matrice dei servizi](MATRICE_COMANDI_IT.md) descrivono le prove locali.
 
 > **Versione integrazione:** `0.1.0-beta.1` · **Dominio:** `alexa_surface_manager`
-> **Stato:** anteprima tecnica (technical preview) — non destinata al pubblico generale.
-> Questo manuale insegna a **usare** lo strumento in produzione. L'elenco dettagliato dei 59 servizi per l’utente è rimandato al riferimento tecnico separato (D1-C).
+> Il manuale copre il pannello per gli amministratori. Il riferimento
+> tecnico distingue 59 servizi per gli utenti e un controller interno.
 
 ---
 
@@ -106,26 +106,53 @@ La regola d'oro: **non si applica mai qualcosa che non si è prima visto in ante
 
 ## 4. Il pannello in cinque minuti
 
-Apri **Alexa Surface Manager** dalla barra laterale (serve un account amministratore). Il pannello è organizzato in **Modalità** che filtrano le **Viste**.
+Dalla barra laterale apri **Alexa Surface Manager**. Inizia con una stanza
+e una domanda concreta, per esempio perché due luci rispondono allo stesso nome.
 
-**Modalità:**
-- **Panoramica** — mostra lo stato d'insieme.
-- **Risolvi** — le viste operative per correggere (Applica, Stanze, Voce/YAML, Compatibilità Alexa).
-- **Strumenti avanzati** — viste per uso esperto (Strumenti, Inventario, Storico, Tutto).
+| Dove andare | Che cosa puoi fare |
+| --- | --- |
+| **Panoramica** | Premi **Aggiorna analisi**. Cerca il dispositivo, leggi la causa e verifica quando è stato osservato. Apri una proposta per conoscere l'effetto. |
+| **Risolvi** | Esamina le differenze, apri i dettagli della proposta e controlla i destinatari in **Piani operativi**. Usa **Vai a sezione** per Stanze, Voce/YAML o Compatibilità Alexa. |
+| **Strumenti avanzati** | Cerca uno strumento per nome, effetto o codice servizio. Puoi filtrare per categoria e tipo di operazione. Da **Vai a sezione** raggiungi Inventario, Storico e Tutto. |
 
-**Viste (etichette correnti dell'interfaccia):**
+### Dal rilievo alla conferma
 
-- **Stato** — mostra la salute d'insieme: sessione Alexa, dispositivi senza stanza, doppioni, comandi non pronti, metriche e raccomandazioni. *Perché aprirla:* è il punto di partenza di ogni sessione. *Azione sicura tipica:* consultare. *Rischio:* basso. *Non fa nulla automaticamente:* non applica correzioni.
-- **Applica** — dove si rivedono i report e si applicano le modifiche già preparate; contiene la guida "applica in sicurezza". *Perché aprirla:* per eseguire una correzione già rivista. *Azione sicura tipica:* leggere il report. *Rischio:* da basso (lettura) ad alto (in fase di applicazione). *Non fa nulla automaticamente:* non applica senza conferma esplicita.
-- **Stanze** — appartenenza dispositivi↔stanze, triage dei "senza stanza", piani di allineamento con le aree HA. *Rischio:* medio/alto in applicazione. *Non fa nulla automaticamente:* le anteprime non scrivono su Alexa.
-- **Voce/YAML** — pulizia dell'esposizione vocale e di `alexa.yaml`: voci orfane, entità mancanti, editor e piani. *Rischio:* alto in applicazione. *Non fa nulla automaticamente:* non riscrive `alexa.yaml` senza un piano applicato con conferma.
-- **Compatibilità Alexa** — verifica del bridge nativo e dei dispositivi multi-funzione (anteprime di discovery, prontezza, piani di direttive, prove a vuoto). *Rischio:* basso (sola consultazione/prova). *Non fa nulla automaticamente:* non invia comandi reali.
-- **Strumenti** — strumenti avanzati e discovery AASKA, con filtri per categoria e tipo di operazione. *Rischio:* variabile. *Non fa nulla automaticamente:* dipende dal servizio scelto.
-- **Inventario** — consultazione e aggiornamento della fotografia Alexa, confronto tra versioni. *Rischio:* basso (consultazione) o alto (avvio discovery). *Non fa nulla automaticamente:* aggiornare l'inventario non modifica Alexa.
-- **Storico** — elenco e riepilogo dei report, con pulizia. *Rischio:* basso, salvo la pulizia (cancellazione). *Non fa nulla automaticamente:* non elimina report senza conferma.
-- **Tutto** — vista aggregata di tutte le sezioni, per uso avanzato.
+1. Controlla che l'oggetto sia univoco. Due stanze omonime possono avere
+   identificativi diversi. Se il collegamento al piano è incerto, aggiorna i dati.
+2. Leggi la proposta e apri l'anteprima. **Vai alla coda** apre i controlli
+   di revisione. Aggiungere una proposta conserva la selezione precedente.
+3. Controlla tutte le righe. Esegui **Anteprima coda**. Il pannello permette
+   di applicare solo rinomine di dispositivo o di gruppo e aggiunte o
+   rimozioni di un dispositivo da un gruppo.
+4. Per queste quattro operazioni, entro cinque minuti digita `EXECUTE` e
+   conferma l'elenco. Il pannello richiede un piano di massimo 24 ore.
+   Un cambio di account, destinatario o piano invalida l'anteprima.
+   Ricaricare la pagina richiede una nuova anteprima.
+5. Rileggi l'inventario. Se il risultato è incerto controlla che cosa è
+   davvero cambiato prima di riprovare. Un trasferimento in coda richiede
+   un'aggiunta verificata prima di rimuovere la vecchia appartenenza.
 
-**Elementi utili:** la barra "Cerca servizio o funzione", i filtri "Filtra per categoria" e "Filtra per tipo di operazione", e i badge di rischio in italiano (**sola lettura**, **anteprima**, **applica**). La **Modalità esperto** raccoglie i servizi avanzati in una coda che, per applicare, richiede di digitare `EXECUTE`.
+I piani YAML e delle regole arrivano in anteprima. Le modifiche ai file
+richiedono il servizio HA dedicato. L'eventuale `expected_source_hash` va
+nei dati del servizio. Il campo di conferma della coda accetta solo `EXECUTE`.
+
+### Relè e lampadina come una sola luce
+
+1. In **Strumenti avanzati** cerca **Crea una luce composta** e premi
+   **Scegli le entità**. Inserisci il relè di alimentazione, la lampadina
+   intelligente e un nuovo identificativo per la luce unica. Imposta nome
+   e area se li conosci.
+2. **Standard con script HA** richiede gli script di accensione, spegnimento
+   e gestione delle funzioni selezionate. **Matter con verifica dei comandi**
+   richiede una lampadina registrata con Matter, ASM attivo e una relazione
+   univoca fra i tre identificativi nella configurazione semantica.
+3. Lascia vuota la scelta delle funzioni per usare il rilevamento automatico.
+   Per una lampadina CCT puoi scegliere luminosità e temperatura del bianco.
+   Verifica il supporto RGB prima di indicare anche colore.
+4. Premi **Genera anteprima YAML**. Rivedi le capacità rilevate, gli
+   avvisi e i tre frammenti per la luce, la relazione fra entità e
+   l'esposizione ad Alexa. Il wizard produce un piano locale. Installazione
+   del codice, configurazione degli script e prova fisica restano separate.
 
 ---
 
@@ -163,7 +190,7 @@ ASM è costruito attorno al principio **"anteprima prima, applica solo con confe
 
 - **`execute` è predefinito a `false`.** Se non chiedi esplicitamente l'esecuzione, l'operazione resta una prova a vuoto.
 - **`confirm` è richiesto solo per alcuni servizi.** I piani di applicazione (esposizione, policy, riparazioni, autofix, sync stanze, discovery) e le **eliminazioni** richiedono `execute` **e** `confirm`. Alcune mutazioni singole (rinomina, aggiunta/rimozione da un gruppo) richiedono **solo `execute`**. **Non dare per scontato che ogni mutazione richieda `confirm`.**
-- **Nel pannello si digita `EXECUTE`.** La coda esperto richiede di scrivere la parola `EXECUTE` per abilitare l'esecuzione delle azioni che la prevedono.
+- **Nel pannello si digita `EXECUTE`.** La coda richiede di scrivere la parola `EXECUTE` per abilitare l'esecuzione delle azioni che la prevedono.
 - **`expected_source_hash` è accettato solo da due servizi:** `apply_policy` e `apply_alexa_yaml_plan`. È un controllo aggiuntivo che rifiuta un piano diverso da quello approvato, ma **resta opzionale** a livello di servizio (se non lo passi, l'applicazione procede comunque). **Non dare per scontato che ogni applicazione accetti un hash.**
 - **Il pannello può imporre protezioni più severe delle chiamate di servizio grezze.** Alcune azioni che dal pannello sono forzate a prova a vuoto possono invece essere eseguite con una chiamata di servizio diretta. Le automazioni e le chiamate manuali possono quindi aggirare parte della guida del pannello.
 - **Backup `.bak` automatici** — i tre servizi che scrivono file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`) creano automaticamente una copia `<file>.bak_...` prima di sovrascrivere.
@@ -177,19 +204,19 @@ ASM è costruito attorno al principio **"anteprima prima, applica solo con confe
 
 ---
 
-## 7. Avvio rapido sicuro (dieci minuti)
+## 7. Primo avvio
 
-Prima presa di contatto, **senza applicare nulla**:
-
-1. Apri la vista **Stato**.
-2. Controlla la **sessione Alexa** (deve risultare valida).
-3. **Aggiorna l'inventario** (rilettura della fotografia Alexa).
-4. Genera il **report attenzione** (raccoglie i problemi per priorità).
-5. Apri **Storico** (o **Applica**) e individua l'ultimo report generato.
-6. **Leggi i rilievi** senza applicare alcuna correzione.
-7. **Fermati.**
-
-> Queste operazioni **creano report locali** (è normale). Non modificano né Alexa né Home Assistant. È il modo migliore per prendere confidenza con lo strumento senza alcun rischio.
+1. Usa un amministratore attivo e verifica che la selezione di Alexa Media
+   Player identifichi un solo account. Controlla la sessione da **Strumenti avanzati**.
+2. Torna in **Panoramica** e premi **Aggiorna analisi**. Puoi farlo anche
+   senza `alexa.yaml`. Le verifiche che lo richiedono restano facoltative.
+   Un file esistente ma malformato richiede invece una correzione.
+3. Leggi il riepilogo. La prima analisi può saltare il confronto perché
+   manca un secondo inventario. Conta separatamente i controlli riusciti,
+   bloccati, saltati, facoltativi assenti e falliti.
+4. Scegli un dispositivo. Verifica nome, stanza e data della fonte.
+   Le analisi dei comandi simulano possibili abbinamenti. Per sapere come
+   risponde l'Echo serve una prova vocale separata.
 
 ---
 
@@ -211,7 +238,15 @@ Routine pratiche e finite. Tutte iniziano da operazioni di consultazione.
 
 ## 9. Interpretare gli stati
 
-Come leggere ciò che il pannello ti mostra (senza citare messaggi d'errore non verificati):
+Un **report generato** documenta l'analisi. Un'**anteprima** simula
+l'effetto. Una **modifica con riscontro** richiede il report specifico
+dell'operazione. **Incerto** significa che il pannello non ha potuto
+confermare l'esito. **Bloccato** segnala un prerequisito mancante,
+**saltato** un passaggio omesso e **parziale** una copertura incompleta.
+
+In **Storico** scegli il report prima di simulare un ripristino. Sono
+disponibili le riparazioni e le assegnazioni di area con operazioni
+inverse registrate. La coda non ha un annullamento generale.
 
 - **Sano (healthy)** — sessione valida, pochi o nessun rilievo critico. Nessuna azione necessaria.
 - **Attenzione (attention)** — rilievi non critici (es. nomi ambigui, qualche dispositivo senza stanza). Pianifica una correzione con calma.
@@ -323,7 +358,7 @@ Ogni caso segue la stessa struttura. Il "livello di rischio" si riferisce all'az
 - **Prima azione sicura:** verifica di prontezza vocale + report comandi.
 - **Report/risultato atteso:** elenco dei problemi (nomi ambigui, doppioni).
 - **Eventuale correzione:** rinomina consigliata o correzione esposizione.
-- **Come verificare:** ripeti la verifica di prontezza.
+- **Come verificare:** ripeti l'analisi e verifica separatamente il comando sull'Echo interessato.
 - **Ripristino/limite:** la rinomina è reversibile (rinomina all'indietro).
 - **Rischio:** medio.
 

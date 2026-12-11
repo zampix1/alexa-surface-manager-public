@@ -10,7 +10,7 @@ See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
 | Home Assistant with config-entry + custom-panel support. No minimum version has been formally verified yet (tracked blocker P0-1); the integration is developed and run against a current 2026 release. | Uses `async_forward_entry_setups`, config entries, HTTP views, sidebar panels. | Old HA cores fail at setup with an HA import/attribute error. Not supported. |
 | **Alexa Media Player (AMP)** custom integration installed | `manifest.json` declares `alexa_media` as a dependency; the `alexapy` library arrives via AMP's requirements. | HA refuses to set up Alexa Surface Manager (dependency resolution error, config flow unavailable). No crash loop. |
 | **AMP configured and logged in** (valid Alexa session) | Alexa Surface Manager has **no standalone Amazon login**. It reuses AMP's stored session cookies read-only. | Setup still succeeds (by design — see §4B). Every Alexa-touching service fails with an explicit, sanitized error telling you to re-authenticate AMP. |
-| **Administrator HA account** | Adding the config entry (HA core), the sidebar panel (`require_admin`), and all panel API endpoints (enforced per-request) require admin. Mutating services should only be run by an admin after reviewing a dry-run. | Non-admin panel/API requests are rejected with 401 (`test_panel_admin_gate`). |
+| **Administrator HA account** | Adding the config entry (HA core), the sidebar panel (`require_admin`), and all panel API endpoints (enforced per-request) require admin. User service calls require an active administrator. HA internal calls with a context and no user ID remain possible. Review a dry run before applying changes. | Non-admin panel/API requests are rejected with 401 (`test_panel_admin_gate`). |
 
 ## 2. Supported installation path
 
@@ -68,10 +68,12 @@ The session state is visible via the `check_alexa_session` service, the
 `sensor.alexa_surface_manager_session_status` sensor and the panel header.
 *Recovery:* re-login in AMP, then re-run `check_alexa_session`.
 
-**C. No AMP config entry (installed but never configured), or multiple
-entries without the `account` option.** Explicit service-time errors:
-`No alexa_media config entry found` / `Multiple alexa_media entries found;
-set account.` (`test_r1b_install_lifecycle`)
+**C. Selecting an AMP entry.** With `account` empty, ASM requires exactly one
+AMP entry. When supplied, the selector must match a single full email
+address after trimming whitespace and ignoring case. Partial matches,
+blank whitespace, missing or duplicate matches and a disabled selected
+entry stop the request. Check the configured account and resolve duplicates
+before retrying. Multi-account use remains outside the tested scope.
 
 **D. Invalid configuration/options.** The config and options flows validate
 `room_name_map` JSON and show a field error without creating an entry or any

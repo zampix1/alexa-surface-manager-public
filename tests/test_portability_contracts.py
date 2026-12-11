@@ -216,9 +216,9 @@ class RepositoryShapeContracts(unittest.TestCase):
         # these digests. A reviewed document must never change silently.
         reviewed = {
             "docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf":
-                "9e80fe3bc37a24e7546d28ab3a1555766d66239fa8ef8b2a78e3e506dc32a491",
+                "dc1c4988e647c00829dce0dcbfc58b9407673ca8f353352e048db3644c4a2578",
             "docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf":
-                "163060568d2aab0a24bf0d27d8acf31033bd39424a5cf85dbb55300fcc03c151",
+                "abd908e44b50d00512865646ac9d438547677cdca800c0f9ca051d0e3a6c5423",
         }
         paths = {_rel(p) for p in REPO_ROOT.rglob("*")
                  if p.is_file() and p.suffix.lower() == ".pdf"
@@ -231,7 +231,13 @@ class RepositoryShapeContracts(unittest.TestCase):
                            b"/javascript", b"/launch", b"/embeddedfile"):
                 self.assertFalse(marker in data.lower(), rel)
             links = re.findall(rb"/URI\s*\(([^)]+)\)", data)
-            self.assertEqual(len(links), 6 if "Riferimento_" in rel else 0)
+            self.assertEqual(len(links), 8 if "Riferimento_" in rel else 3)
+            expected = {"docs/VERIFICA_PANNELLO_IT.md", "docs/MATRICE_COMANDI_IT.md"}
+            if "Riferimento_" in rel:
+                expected.update({"docs/MANUALE_UTENTE_IT.md", "docs/INSTALLATION_CONTRACT.md", "MIGRATION.md"})
+            else:
+                expected.add("docs/RIFERIMENTO_SERVIZI_IT.md")
+            self.assertEqual({url.decode("ascii").split("/blob/main/")[-1] for url in links}, expected)
             for link in links:
                 prefix = b"https://github.com/zampix1/alexa-surface-manager/blob/main/"
                 self.assertTrue(link.startswith(prefix))

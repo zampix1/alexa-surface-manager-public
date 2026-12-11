@@ -22,7 +22,34 @@ successivi si riferiscono a prove locali con dati sintetici.
   indica i gestori terminati, `ok` i controlli riusciti. I conteggi precedenti
   sono disponibili in `legacy_counts`.
 
-## Cosa è stato provato
+### Fasi 7–10
+
+- **Navigazione.** In Chromium con dati sintetici abbiamo seguito una proposta
+  fino alla coda, controllato la selezione conservata e confermato una singola
+  azione simulata. La ricerca senza ID della skill apre il modulo senza invii.
+  I dati eseguibili della vecchia coda vengono scartati.
+- **Dashboard.** Le nove viste sono state provate a 1366 × 780 e 380 × 780,
+  rispettivamente in tema chiaro e scuro, senza scorrimento orizzontale né
+  eccezioni JavaScript. Sul telefono rimangono fisse le tre schede principali.
+  La [matrice](MATRICE_COMANDI_IT.md) distingue azioni e schede informative.
+- **Luci composte.** Il wizard blocca identificativi mancanti o coincidenti.
+  Le prove coprono la scelta della modalità Matter, le tre anteprime YAML
+  e la rimozione dei risultati precedenti dopo un blocco. Nessun dispositivo
+  fisico è stato comandato.
+- **Manuali.** Verificati i PDF del manuale e del riferimento, rispettivamente
+  di 22 e 28 pagine. Controllati anche collegamenti, metadati e impronte.
+- **Regressioni.** Su 826 casi dell'integrazione e 61 del repository, 879
+  sono riusciti e 8 sono stati saltati. Sette dipendono da materiale locale
+  escluso dalla distribuzione e uno dai permessi del sistema operativo.
+  Compilazione Python e controllo della sintassi JavaScript riusciti.
+
+## Rilievo iniziale prima delle correzioni
+
+Le sezioni successive conservano il comportamento iniziale e i criteri con
+cui riprodurre i difetti. Per lo stato attuale valgono i risultati sopra e
+i [limiti del candidato](AI_HANDOFF.md).
+
+### Cosa è stato provato
 
 - Il pannello originale è stato caricato in Chromium con un profilo temporaneo,
   richieste intercettate localmente e dati sintetici. Nessuna connessione a un
@@ -51,7 +78,7 @@ successivi si riferiscono a prove locali con dati sintetici.
 - Non sono stati verificati il login reale, una nuova installazione, il
   microfono di Echo, le modifiche fisiche o l'adozione effettiva da Amazon.
 
-## Correzioni prima di distribuire la beta
+### Correzioni proposte nella prima revisione
 
 | Priorità | Percorso e prova | Correzione proposta e criterio di accettazione |
 |---|---|---|
@@ -60,7 +87,7 @@ successivi si riferiscono a prove locali con dati sintetici.
 | P0 | **Avvio senza YAML**. «Aggiorna analisi» esegue un flusso di 35 passi. Senza YAML, 20 risultano completati, 3 falliscono direttamente e 12 sono saltati per dipendenza. Il conteggio di 15 errori incorpora i 12 saltati. Anche i riepiloghi vengono esclusi. Con YAML minimo il flusso restituisce 35/35, pur con report nativi bloccati per assenza di dati. | Individuare le capacità disponibili prima di pianificare il flusso. Garantire inventario, stanze e riepilogo anche senza skill. Separare mancante facoltativo, errore, saltato e bloccato. Distinguere servizi terminati e controlli funzionali riusciti. Mantenere i conteggi legacy per compatibilità e impedire il riuso silenzioso di report vecchi. |
 | P0 | **Autorizzazioni**. Il pannello richiede un amministratore. La registrazione ordinaria dei servizi HA non dimostra lo stesso vincolo per chiamate dirette. La selezione AMP con più corrispondenze e filtro esplicito può scegliere la prima. Osservazioni sul codice, senza prova di accesso non autorizzato. | Verificare separatamente amministratore, utente standard e contesti interni autorizzati. Richiedere l'identificazione univoca dell'account. Aggiungere prove sui servizi che scrivono e preservare i controlli del controller interno. |
 
-## Percorsi da rendere coerenti
+### Incoerenze iniziali nei percorsi
 
 | Priorità | Osservazione | Correzione proposta |
 |---|---|---|
@@ -75,7 +102,7 @@ successivi si riferiscono a prove locali con dati sintetici.
 | P2 | **Storico, esportazione e ripristino**. CSV e Markdown sono distinti correttamente, ma il pannello non include `export_report` tra i report e l'esito resta sconosciuto. Il confronto selezionato controlla solo la risposta. Il ripristino predefinito simula l'ultimo report di riparazione. | Mostrare nome dell'artefatto ed esito del confronto correlato. Richiedere il report da ripristinare e mostrare le sole operazioni recuperabili. Evitare di presentarlo come annullamento della coda. |
 | P2 | **Testi e spazio disponibile**. La descrizione del controllo voce promette una risposta effettiva. Restano pulsanti tecnici in inglese. A 380 × 780 l'intestazione avanzata occupa 263 px e sale a 637 con il menu esperto aperto nel percorso provato. | Usare «Analizza nomi e stanze» con indicazione di simulazione. Offrire un'unica raccolta di comandi ricercabile, con i dettagli tecnici su richiesta. Su telefono rendere fissa solo la navigazione essenziale. |
 
-## Controlli da conservare
+### Controlli da conservare
 
 La ricerca ritrova ogni nome tecnico e i 14 filtri restituiscono le schede
 attese. Il cambio di modalità porta alla vista prevista. Le prove con coda

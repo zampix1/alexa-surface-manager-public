@@ -2,6 +2,20 @@
 
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
+## Verifica dopo le fasi 4–10
+
+| Controllo sul pannello assemblato | Risultato con dati sintetici |
+|---|---|
+| Catalogo | 61 schede per 59 servizi distinti. Il sessantesimo servizio è il controller interno per i template. |
+| Schede informative | 7 schede prive di pulsante di invio. |
+| Schede con azione | Su 54 pulsanti, 50 generano una richiesta intercettata senza esecuzione reale e 4 richiedono prima un dato o una selezione. |
+| Percorsi con dati mancanti | `start_discovery`, `build_approved_policy_plan`, `build_master_feature_create_plan` e `rollback_apply_report` guidano alla compilazione o selezione senza invio immediato. |
+| Coda | I test dei quattro percorsi verificano l'anteprima vincolata al piano, il destinatario e il rifiuto del riuso. |
+| Moduli HA | I campi aggiunti, gli alias mantenuti e il limite di `ignore_path` sono descritti in fondo alla pagina. |
+
+Le righe del rilievo iniziale documentano i casi da riprodurre. Per le
+verifiche successive consulta la [revisione aggiornata](VERIFICA_PANNELLO_IT.md).
+
 ## Rilievo iniziale prima delle correzioni
 
 Incrocio tra catalogo JavaScript, pulsanti, richieste generate, permessi del

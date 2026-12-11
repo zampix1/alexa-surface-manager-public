@@ -136,13 +136,44 @@ fonti, da sola, certifica tutte le 60 funzioni o tutti i comandi vocali.
 Lo stato preciso dei difetti e delle verifiche è in
 [AI_HANDOFF.md](AI_HANDOFF.md). Per gli interventi avanzati consulta
 [il manuale](MANUALE_UTENTE_IT.md) e
-[il riferimento dei servizi](RIFERIMENTO_SERVIZI_IT.md); le relative edizioni
-PDF precedono questo aggiornamento del percorso guidato.
+[il riferimento dei servizi](RIFERIMENTO_SERVIZI_IT.md), disponibili anche in
+[PDF utente](pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf) e
+[PDF servizi](pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf).
 
+## Come confermare una proposta
 
-## Luce composta con lampadina Matter
+1. In **Risolvi** apri la proposta e verifica l'oggetto in **Piani operativi**.
+   La coda permette di rinominare dispositivi o gruppi e di aggiungere o
+   rimuovere un dispositivo da un gruppo.
+2. Con **Vai alla coda** rivedi tutta la selezione. Premi **Anteprima coda**.
+   Se il piano ha più di 24 ore, aggiorna prima l'analisi.
+3. Per applicare la modifica digita `EXECUTE` entro cinque minuti e conferma.
+   L'anteprima vale una volta sola. Dopo un ricaricamento o una modifica
+   dell'account, del piano o del destinatario, ripeti l'anteprima.
+4. Aggiorna l'inventario. Se l'esito è incerto verifica il destinatario prima
+   di riprovare. Per un eventuale ripristino seleziona il report corretto e
+   controlla quali azioni inverse sono disponibili.
 
-Il piano di creazione può usare **Verifica comandi Matter** (`verified_matter`).
+Per i file YAML usa il servizio HA dedicato. L'eventuale impronta del file
+va nei dati del servizio. Il campo di conferma della coda accetta solo `EXECUTE`.
+
+## Come preparare una luce composta
+
+1. In **Strumenti avanzati** cerca **Crea una luce composta** e premi
+   **Scegli le entità**. Indica il relè, la lampadina e un nuovo identificativo
+   per la luce unica.
+2. Scegli **Standard con script HA** se hai predisposto gli script. Per una
+   lampadina Matter registrata puoi usare **Matter con verifica dei comandi**
+   (`verified_matter`).
+3. Lascia vuote le funzioni per il rilevamento automatico. Per il bianco
+   regolabile seleziona luminosità e temperatura. Aggiungi il colore solo
+   se la lampadina lo supporta.
+4. Premi **Genera anteprima YAML** e controlla i tre frammenti per la luce,
+   la relazione fra le entità e l'esposizione ad Alexa. Il wizard genera un
+   piano locale. L'installazione richiede un intervento manuale.
+
+### Cosa verifica la modalità Matter
+
 Il controllo della luce continua a passare da una sola entità: accensione,
 luminosità, bianco e colore non richiedono nuovi pulsanti nel pannello.
 La relazione fra master, relè e lampadina deve essere registrata nella policy
