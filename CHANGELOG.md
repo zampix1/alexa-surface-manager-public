@@ -52,6 +52,17 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14A service review
+
+- Documented direct calls to all 60 registered services, including rejection
+  for a standard user and for unexpected fields. The [matrix](docs/MATRICE_SERVIZI_14A_IT.md)
+  records 59 verified reports and one blocked internal light controller.
+- Updated the Italian service reference and its PDF with explicit policy
+  selection and YAML review guidance. Added a test matching matrix rows and
+  form fields to the service catalog.
+- Tracked six findings for follow-up. Runtime code and the installable
+  package are unchanged. Cloud writes and physical control remain unverified.
+
 ### Before testing
 
 Use a single authenticated Alexa Media Player account. Group discovery can fail. Read the [known limits](README.md#limits-of-this-candidate)

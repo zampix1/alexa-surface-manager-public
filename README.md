@@ -15,6 +15,13 @@ the inventory only. Reconciliation proposals could affect the shared account.
 Changes require a fresh proposal and a matching preview. Tests cover blocked
 previews and previously saved queues. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
 
+**Review direct service calls carefully.** Passing an empty list to
+`build_approved_policy_plan` can select every suggestion in the editor report.
+For `build_approved_yaml_plan`, compare each requested action with the source
+plan yourself. Neither planning call applies the changes. The
+[60-service test matrix](docs/MATRICE_SERVIZI_14A_IT.md) records these cases
+and the limits of the dry runs.
+
 ## Before installing
 
 - **Amazon access.** ASM reuses the authenticated session of Alexa Media Player
@@ -152,5 +159,6 @@ controller used by light templates.
 - [Guida rapida in italiano](docs/USO_QUOTIDIANO_IT.md)
 - [Manuale utente](docs/MANUALE_UTENTE_IT.md) · [PDF](docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf)
 - [Riferimento servizi](docs/RIFERIMENTO_SERVIZI_IT.md) · [PDF](docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf)
+- [Collaudo dei 60 servizi su Home Assistant](docs/MATRICE_SERVIZI_14A_IT.md)
 - [Contributing and local checks](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 - [Security](SECURITY.md) · [Support](SUPPORT.md) · [Apache 2.0 license](LICENSE)

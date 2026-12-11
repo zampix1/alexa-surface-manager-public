@@ -23,12 +23,12 @@ does not establish publication, a live installation or compatibility with HACS.
 
 The integration suite runs against stubs. The repository suite covers
 portability, privacy and deterministic packaging. Check the [panel review](VERIFICA_PANNELLO_IT.md)
-and [service matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
+and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 13B run on Windows with Python 3.13 passed 897 tests with 8 skips
-(844 integration cases and 61 repository cases). Seven require non-distributed
+The phase 14A run on Windows with Python 3.13 passed 898 tests with 8 skips
+(844 integration cases and 62 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -60,6 +60,28 @@ Both Italian PDF editions match the reviewed guides.
   succeeded. Optional YAML and bridge inputs were absent. Denied actions
   left reports unchanged. No writes to Alexa, voice commands or actuator tests
   were performed. YAML fallback and failed unload paths have synthetic coverage.
+
+## Phase 14A · Service calls on the test instance
+
+The [Italian service matrix](MATRICE_SERVIZI_14A_IT.md) covers the 60 services
+on `caf3278` and all 252 form fields. The installed files matched the package.
+The standard user received HTTP 401 on all 60 services. An unexpected field
+was rejected in every schema. Admin calls produced 59 distinct JSON reports.
+The internal controller emitted a failure event without a policy and again
+with a synthetic binding and no registered Matter light. All 17 services
+with an execution flag were called with execution disabled.
+
+The second analysis completed 22 steps, with 13 optional steps unavailable
+and zero errors. Separate fixtures exercised the optional paths. Two native
+directives reached the simulation. No cloud changes or physical actions were
+requested. The catalog structure, original report hashes and installed files
+were unchanged. Temporary files, states and the binding were removed.
+
+Start follow-up work with ASM-016 and ASM-017. Require explicit selections
+and verify them against the source before preparing an approved plan.
+Recheck existing panel and direct callers before changing behavior. ASM-018
+through ASM-021 cover state-only inventory drift, controller diagnostics,
+form requirements and cleanup input validation. All six remain open.
 
 ## Before distribution
 

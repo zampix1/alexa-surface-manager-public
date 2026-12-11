@@ -334,7 +334,8 @@ service: alexa_surface_manager.build_semantic_yaml_plan
 ### `build_approved_yaml_plan` — Piano esposizione approvato
 - **Scopo:** trasforma le modifiche selezionate in un piano approvato pronto da applicare. **Quando:** dopo aver scelto le azioni nell'editor. **Pannello:** Voce/YAML (anteprima).
 - **Classe:** PX · **Esterno:** nessuno · **Locale:** artefatto staging. **Campi:** **obbligatorio `actions`** (lista di azioni selezionate); opzionali `plan_path`, `report_path`, `approval_note`. **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
-- **Output:** piano approvato. **Bersaglio:** nessuno. **Verifica:** leggi il piano. **Recupero:** non necessario. **Irreversibile:** no. **Nota:** `actions` è generato dal pannello; una chiamata diretta significativa deve fornirlo.
+- **Chiamata diretta.** Il servizio richiede `actions`. Controlla che ogni azione sia presente nel piano sorgente. ASM non verifica automaticamente questa corrispondenza.
+- **Risultato.** ASM salva un report senza modificare `alexa.yaml`. La lista vuota dell'esempio produce un piano senza azioni.
 ```yaml
 service: alexa_surface_manager.build_approved_yaml_plan
 data:
@@ -395,15 +396,17 @@ service: alexa_surface_manager.render_policy
 
 ### `build_approved_policy_plan` — Piano policy approvato
 
-Usa **Scegli le regole** e seleziona le proposte dello stesso report. **Approva regole** prepara un piano. La scrittura del file richiede `apply_policy`.
+Usa **Scegli le regole** e seleziona le proposte dello stesso report. **Approva regole** salva il piano. Solo l'esecuzione di `apply_policy` modifica `ignore.yaml`.
 
 - **Scopo:** trasforma le regole confermate in un piano pronto da applicare. **Quando:** dopo la scelta nell'editor. **Pannello:** Voce/Strumenti (anteprima).
 - **Classe:** PX · **Esterno:** nessuno · **Locale:** artefatto staging. **Campi opzionali:** `ignore_path`, `plan_path`, `report_path`, `approval_note`, `entries` (lista, generata dal pannello). **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
-- **Output:** piano approvato. **Bersaglio:** nessuno. **Verifica:** leggi il piano. **Recupero:** non necessario. **Irreversibile:** no.
+- **Chiamata diretta da Home Assistant.** Se ometti `entries` o invii una lista vuota, ASM seleziona **tutte** le voci con stato `suggested` nel report dell'editor. Nella prova con due proposte, il piano le ha incluse entrambe. Con la selezione esplicita dell'esempio, il piano ha incluso solo la voce indicata.
 ```yaml
 service: alexa_surface_manager.build_approved_policy_plan
 data:
-  entries: []
+  entries:
+    - key: homeless_names
+      value: Esempio Lampada
 ```
 
 ### `apply_policy` — Applica policy di esclusione

@@ -1,8 +1,24 @@
 # Revisione del pannello prima della beta
 
 **Aggiornamento del 12 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–13B includono un collaudo su una seconda istanza
+dati sintetici. Le fasi 11–14A includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14A · Servizi diretti di Home Assistant
+
+La [matrice dei 60 servizi](MATRICE_SERVIZI_14A_IT.md) distingue report,
+anteprime, operazioni saltate e blocchi. Per ogni servizio è stata eseguita
+una chiamata da amministratore, una da utente standard e una con un campo
+estraneo. Tutte le chiamate dell'utente standard sono state respinte.
+Le prove hanno usato le API dei servizi. La verifica dei pulsanti e delle
+conferme del pannello resta descritta nelle sezioni precedenti.
+
+**Da affrontare per primi** sono i casi ASM-016 e ASM-017. Una lista vuota
+può includere tutte le regole proposte. Un'azione estranea al piano YAML
+può arrivare fino all'anteprima. Le due prove si sono fermate prima di
+applicare modifiche. Il [registro dei sei rilievi](MATRICE_SERVIZI_14A_IT.md#rilievi)
+include anche i falsi avvisi dopo la ricerca, i prerequisiti Matter, i campi
+obbligatori dei moduli e la verifica della fonte del piano di pulizia.
 
 ## Fasi 11–13B · Collaudo su Home Assistant
 

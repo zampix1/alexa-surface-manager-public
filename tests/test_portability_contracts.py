@@ -218,7 +218,7 @@ class RepositoryShapeContracts(unittest.TestCase):
             "docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf":
                 "2e669c60fb422cd3b264eb808af81b0ce97d456f92ccff61afeacb02cb937a66",
             "docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf":
-                "abd908e44b50d00512865646ac9d438547677cdca800c0f9ca051d0e3a6c5423",
+                "9dfa63e283c04031e078afa1acafa657f5350d90b139d4161aa9f079fae5ed3c",
         }
         paths = {_rel(p) for p in REPO_ROOT.rglob("*")
                  if p.is_file() and p.suffix.lower() == ".pdf"
