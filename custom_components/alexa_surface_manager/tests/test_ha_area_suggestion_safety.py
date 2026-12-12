@@ -507,6 +507,35 @@ class HaAreaSuggestionSafetyTest(unittest.TestCase):
             ))
         return hass.data[fa.DOMAIN]["last_rollback_apply_report"]
 
+    def test_entity_rollback_restores_override_or_inheritance_and_rejects_replay(self):
+        for prior in (None, "old"):
+            with self.subTest(prior=prior):
+                hass, _client = self.fixture(entity_area=prior)
+                applied = self.apply(hass, self.suggest(hass), actions=["suggest_set_area", "mismatch"])
+                self.assertEqual(self.rollback(hass, applied, execute=False)["results"][0]["status"], "DRY_RUN")
+                self.assertEqual(self.rollback(hass, applied)["counts"]["applied"], 1)
+                self.assertEqual(self.rollback(hass, applied)["results"][0]["reason"], "stale_entity_area_rollback")
+                self.assertEqual(hass._entity_registry.updates, [("light.example_0", "target"), ("light.example_0", prior)])
+
+    def test_entity_rollback_rejects_stale_inheritance_or_unverified_target(self):
+        for change in ("device", "area", "missing", "target", "unverified"):
+            with self.subTest(change=change):
+                hass, _client = self.fixture()
+                applied = self.apply(hass, self.suggest(hass))
+                if change == "device":
+                    hass._device_registry.devices["device-one"]["area_id"] = "old"
+                elif change == "area":
+                    hass._entity_registry.entities["light.example_0"]["area_id"] = "old"
+                elif change == "missing":
+                    applied["results"][0].pop("current_area_preconditions")
+                elif change == "target":
+                    applied["results"][0]["rollback_action"]["data"]["area_id"] = "old"
+                else:
+                    hass._entity_registry.ignore_update = True
+                result = self.rollback(hass, applied)
+                self.assertEqual(result["counts"]["applied"], 0)
+                self.assertEqual(result["counts"]["failed" if change == "unverified" else "skipped"], 1)
+
     def test_native_device_rollback_restores_prior_area_without_entity_overrides(self):
         for prior in (None, "old"):
             with self.subTest(prior=prior):

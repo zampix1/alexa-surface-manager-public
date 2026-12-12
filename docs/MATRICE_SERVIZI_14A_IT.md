@@ -1,18 +1,19 @@
-# Collaudo dei 60 servizi su Home Assistant · Fasi 14A e 14B
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A, 14B e 14C
 
-**12 dicembre 2026 · Candidato `0.1.0-beta.1` · Risultati della fase 14B.**
+**12 dicembre 2026 · Candidato `0.1.0-beta.1` · Risultati della fase 14C.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
 autenticata. Tutti i 51 file installati corrispondevano al pacchetto controllato.
-La tabella riporta il nuovo collaudo. Il [confronto con la 14A](#rilievi)
+La [fase 14C](#fase-14c) distingue scritture reali, ripristini e simulazioni.
+Il [confronto con la 14A](#rilievi)
 riassume i sei casi riprodotti su `caf3278` e verificati dopo la correzione.
 
 **60 servizi chiamati singolarmente.** 59 hanno prodotto un report JSON
 distinto, verificato tramite evento, lettura del file e impronta SHA-256.
 Il controller interno della luce composta ha segnalato il rifiuto tramite
 evento. La sua anteprima positiva richiede una luce Matter registrata.
-I 17 servizi con `execute` sono stati provati con `execute=false` e, dove
-previsto, `confirm=false`. Nessuna scrittura su Alexa, attuazione fisica o
-prova a voce. I risultati riguardano chiamate dirette di Home Assistant.
+Per i 17 servizi con `execute` la prima prova ha usato `execute=false` e,
+dove previsto, `confirm=false`. Sette sono poi stati eseguiti su dati locali
+di prova. Nessuna attuazione fisica o prova a voce.
 Le [prove sui pulsanti](MATRICE_COMANDI_IT.md) hanno un perimetro separato.
 
 | Servizi con possibilità di esecuzione | Riscontro in anteprima |
@@ -28,6 +29,39 @@ almeno una proposta. In 20 `actions` è invece un filtro facoltativo.
 Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
 non replica i dispositivi della casa. Non usare un suo piano per ripulire
 un account condiviso.
+
+## Fase 14C
+
+| Prova | Risultato verificato | Come si recupera |
+|---|---|---|
+| 16, 20, 58 · File | Su tre file sintetici con fine riga Windows, la conferma mancante blocca la modifica. Con conferma il contenuto corrisponde all'anteprima. Una seconda applicazione restituisce `NO_CHANGE` e non crea una nuova copia. | Ripristino manuale da `backup_path` eseguito per tutti e tre. SHA-256 identico tra originale, copia e file ripristinato. |
+| 07 · Pulizia | Con un prefisso riservato al test, una cancellazione bloccata senza conferma, poi un file rimosso e il più recente conservato. Gli altri file sono rimasti intatti. | La pulizia non ha un comando inverso. Usare solo file sacrificabili per la prova. |
+| 37–38 · Piano HA | Creazione di un piano e associazione dell'unica area temporanea indicata. Una nuova proposta per lo stesso stato restituisce `already_correct`. | Rimossi area e piano tramite i registri HA. Elenchi finali identici a quelli iniziali. Il servizio 41 non gestisce questa operazione. |
+| 50 → 41 · Area HA | Assegnata una diagnostica ASM all'area temporanea. La stessa proposta è diventata obsoleta. Il ripristino ignora un report di sola anteprima. | Ripristino effettivo tramite 41 sul report di esecuzione. Secondo tentativo saltato con `stale_entity_area_rollback`. |
+| 42, 43, 45, 46 · Coda | Servizi e gestore del pannello installati, richieste sintetiche e trasporto Amazon simulato in un processo isolato. Eseguite due rinomine, un'aggiunta e una rimozione. Sei riutilizzi del permesso respinti, come i cambi di piano o destinazione. | Le azioni dirette di coda non producono un piano inverso. In una prova separata 38 ha eseguito due rinomine e 41 ha ripristinato lo stato precedente del catalogo simulato. |
+
+Con AMP autenticato, l'API del pannello ha rilasciato quattro permessi di
+anteprima distinti per 42, 43, 45 e 46. Ogni report corrispondeva alla
+revisione restituita e individuava un solo bersaglio. Una revisione errata
+ha prodotto 409. Le proposte erano sintetiche, il catalogo reale è stato
+consultato in sola lettura. I permessi non sono stati usati per scrivere.
+
+**Correzioni verificate**
+
+- **ASM-022**. In 14B tre impronte errate e il percorso di esclusione
+  non supportato in 48 producevano HTTP 500. Ora i servizi e l'API del
+  pannello rispondono 400 indicando il campo, senza esporre percorsi o
+  impronte. Verificati sia il piano ordinario sia quello fisico in 38.
+  Le dieci richieste non hanno creato report o modificato le sorgenti.
+- **ASM-023**. I tre servizi di scrittura conservano i byte originali in
+  copie univoche. Test locali coprono anche due copie ravvicinate, errori
+  di sincronizzazione su disco e variazioni del file prima della copia.
+- **ASM-024**. Per ripristinare l'area di un'entità da 50, ASM controlla
+  assegnazione e dispositivo prima di scrivere e rilegge il registro dopo.
+  In caso di dati incompleti o superati, verificare l'area manualmente.
+- **ASM-025**. Durante la 14C, 37 ha restituito HTTP 500 sulla creazione
+  di un piano HA. Ora ASM legge anche il registro dispositivi iterabile
+  di Core 2026.12.2. La prova completa con 38 è riuscita dopo la correzione.
 
 ## Come leggere la matrice
 
@@ -47,9 +81,10 @@ un account condiviso.
   righe 06, 09–13, 20, 50 e 57. In 48 lo schema accetta `ignore_path`, ma
   il gestore rifiuta esplicitamente un percorso non vuoto perché la
   sincronizzazione non applica esclusioni. Sono 262 occorrenze lato servizio.
-- Le impronte errate in 20, 38 e 58 hanno fermato la prova prima della
-  creazione di un report (HTTP 500). Le impronte valide hanno consentito
-  l'anteprima. Le sorgenti sintetiche sono rimaste invariate.
+- In 20, 38 e 58, `expected_source_hash` identifica il report esaminato.
+  Il controllo e l'applicazione leggono gli stessi byte. Per eseguire le
+  correzioni fisiche in 38 sono obbligatori l'impronta e la selezione
+  esplicita di `physical_changes`. Controllare separatamente il bersaglio.
 
 [Inventario](#inventario) · [Esposizione](#esposizione) · [Analisi](#analisi) ·
 [Luci composte](#luci-composte) · [Compatibilità](#compatibilità) ·
@@ -66,7 +101,7 @@ un account condiviso.
 | 04 | `diff_inventory` | `before_path`, `after_path`, `output_dir` | Due percorsi da 01 | 200 | Confronto | Identità, nomi e appartenenze stabili. Variazioni di alimentazione separate in `group_state_changes`. Nessuna modifica strutturale. ASM-018. |
 | 05 | `build_post_discovery_drift` | `output_dir` | Report 03 e 04 | 200 | Analisi | `not_applicable` dopo la sola anteprima. Con ricerca simulata, nessun avviso per il solo stato e un avviso per un sottogruppo sostituito. ASM-018. |
 | 06 | `export_report` | `report_path`, `report_prefix`, `format`, `sections`, `output_dir` | JSON con una sezione e una riga di prova | 200 | Esportazione | Riaperti Markdown e CSV, entrambi contengono il valore atteso. |
-| 07 | `prune_reports` | `execute`, `confirm`, `keep_latest`, `keep_days`, `prefixes`, `output_dir` | Due file di prova, prefisso dedicato e un file da tenere | 200 | Anteprima | Un candidato, un file conservato, zero cancellazioni. Impronte invariate. |
+| 07 | `prune_reports` | `execute`, `confirm`, `keep_latest`, `keep_days`, `prefixes`, `output_dir` | Due file di prova, prefisso dedicato e un file da tenere | 200 | Pulizia locale | Un file temporaneo eliminato dopo conferma. Ultimo file conservato, altri file invariati. |
 
 ## Esposizione
 
@@ -80,7 +115,7 @@ un account condiviso.
 | 13 | `build_approved_yaml_plan` | `report_path`, `actions`, `approval_note`, `output_dir` | Piano 12 e una selezione esplicita | 200 | Piano | Una proposta completa approvata. `actions` obbligatorio. Azioni assenti, estranee, alterate o duplicate fanno rifiutare l'intera richiesta. ASM-017 e ASM-020. |
 | 14 | `render_alexa_yaml` | `report_path`, `output_dir` | Audit 08 | 200 | Anteprima file | Una voce generata e una bloccata. File di origine intatto. |
 | 15 | `render_semantic_policy` | `report_path`, `output_dir` | Modello 25 | 200 | Anteprima file | Una voce generata, zero blocchi o avvisi. |
-| 16 | `apply_semantic_policy` | `report_path`, `semantic_policy_path`, `execute`, `confirm`, `output_dir` | Risultato 15 e file semantico di prova | 200 | Anteprima | Una differenza, zero modifiche applicate. Impronta invariata. |
+| 16 | `apply_semantic_policy` | `report_path`, `semantic_policy_path`, `execute`, `confirm`, `output_dir` | Risultato 15 e file semantico di prova | 200 | Scrittura e recupero | Una modifica alla policy semantica. Secondo passaggio senza modifiche e ripristino manuale verificato. |
 
 ## Analisi
 
@@ -89,7 +124,7 @@ un account condiviso.
 | 17 | `build_voice_ready_report` | `output_dir` | Report della cartella isolata | 200 | Analisi | `critical` per entità non presenti nella seconda istanza. Nessuna fonte mancante nella sintesi. |
 | 18 | `build_attention_report` | `output_dir` | Sintesi 17 e fonti disponibili | 200 | Analisi | Stessi totali e gravità di 17, con azioni rapide. Nessuna correzione eseguita. |
 | 19 | `run_voice_ready_check` | `output_dir` | Due esecuzioni consecutive in una cartella separata | 200 | Parziale | Prima 21 OK e confronto saltato. Poi 22 OK. Entrambe con 13 passaggi facoltativi indisponibili su 35 e zero errori. |
-| 20 | `apply_alexa_yaml_plan` | `report_path`, `expected_source_hash`, `yaml_path`, `actions`, `max_actions`, `execute`, `confirm`, `output_dir` | Piano 13, impronta, file YAML e limite di un'azione | 200 | Anteprima | Una modifica prevista, zero applicate. Impronta errata respinta. Vedi ASM-017. |
+| 20 | `apply_alexa_yaml_plan` | `report_path`, `expected_source_hash`, `yaml_path`, `actions`, `max_actions`, `execute`, `confirm`, `output_dir` | Piano 13, impronta, file YAML e limite di un'azione | 200 | Scrittura e recupero | Aggiunta una sola esclusione, poi ripristino da copia. Impronta errata respinta con 400. Vedi ASM-017 e ASM-023. |
 | 21 | `list_rooms` | `output_dir` | Inventario Alexa | 200 | Lettura | Elenco dei gruppi con verifica dei nomi duplicati e dei gruppi vuoti. |
 | 22 | `build_room_membership_editor` | `output_dir` | Gruppi e membri presenti | 200 | Lettura | Le appartenenze nell'editor coincidono con l'inventario. |
 | 23 | `audit_complex_devices` | `output_dir` | Inventario con luci a colori | 200 | Analisi | Classifica le capacità colore e controlla i duplicati logici. |
@@ -121,11 +156,11 @@ un account condiviso.
 | 34 | `audit_alexa_to_ha` | `domains`, `manufacturer`, `include_external`, `ignore_path`, `output_dir` | AMP e registri della seconda istanza | 200 | Analisi | Distingue entità HA assenti e dispositivi esterni ammessi. L'assenza locale non prova che un dispositivo sia dismesso. |
 | 35 | `build_room_sync_plan` | `domains`, `manufacturer`, `include_external`, `include_empty_groups`, `ignore_path`, `output_dir` | Stanze Alexa e aree HA | 200 | Piano | Restituisce proposte da rivedere. Nessuna modifica automatica. |
 | 36 | `build_room_assignment_editor` | `domains`, `manufacturer`, `include_external`, `ignore_path`, `output_dir` | Stanze Alexa e registri HA | 200 | Analisi | Separa le entità mancanti dai dispositivi senza stanza. |
-| 37 | `build_repair_plan` | `physical_changes`, `domains`, `manufacturer`, `include_snapshot`, `output_dir` | Inventario senza snapshot, poi proposta sintetica di creazione stanza | 200 | Piano | Piano ordinario con rilievi e secondo piano con una singola operazione per 38. |
-| 38 | `apply_repair_plan` | `expected_source_hash`, `plan_path`, `report_path`, `sections`, `max_actions`, `allow_delete`, `execute`, `confirm`, `output_dir` | Piano dedicato 37, sezione `physical_changes` e impronta | 200 | Anteprima | Una creazione prevista, zero applicate. Impronta errata respinta. |
+| 37 | `build_repair_plan` | `physical_changes`, `domains`, `manufacturer`, `include_snapshot`, `output_dir` | Inventario senza snapshot e due piani di correzione distinti | 200 | Piano | Piano ordinario, anteprima di creazione stanza Alexa e piano HA per una sola area. ASM-025. |
+| 38 | `apply_repair_plan` | `expected_source_hash`, `plan_path`, `report_path`, `sections`, `max_actions`, `allow_delete`, `execute`, `confirm`, `output_dir` | Piano dedicato 37, sezione `physical_changes` e impronta | 200 | Scrittura HA | Creato un piano HA e assegnata una sola area. Ripetizione senza modifiche. Impronta errata respinta con 400. |
 | 39 | `build_autofix_plan` | `plan_path`, `report_path`, `include_delete_groups`, `output_dir` | Piano 37, poi piano sintetico con una rinomina | 200 | Piano | Blocca le eliminazioni nel primo. Classifica una rinomina nel secondo. |
 | 40 | `apply_autofix_plan` | `plan_path`, `report_path`, `include_manual_review`, `allow_delete_groups`, `max_actions`, `execute`, `confirm`, `output_dir` | Due piani 39, limite di un'azione | 200 | Anteprima | Zero azioni sul piano bloccato, una rinomina simulata sul sintetico. Zero applicazioni. |
-| 41 | `rollback_apply_report` | `plan_path`, `report_path`, `sections`, `max_actions`, `execute`, `output_dir` | Report sintetico con una rinomina reversibile | 200 | Anteprima | Prepara una singola operazione inversa. Nessun ripristino eseguito. |
+| 41 | `rollback_apply_report` | `plan_path`, `report_path`, `sections`, `max_actions`, `execute`, `output_dir` | Anteprima di rinomina e report di esecuzione dell’assegnazione 50 | 200 | Ripristino HA | Ripristinata l’area precedente tramite il report di 50. Tentativo ripetuto e fonte di sola anteprima ignorati. |
 
 ## Modifiche
 
@@ -137,9 +172,9 @@ un account condiviso.
 | 45 | `add_endpoint_to_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Dispositivo e gruppo di cui non è membro | 200 | Anteprima | Un'aggiunta simulata, appartenenze invariate. |
 | 46 | `remove_endpoint_from_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Appartenenza riscontrata nel catalogo | 200 | Anteprima | Una rimozione simulata, appartenenze invariate. |
 | 47 | `delete_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `expected_current_name`, `execute`, `confirm`, `allow_multiple`, `output_dir` | Dispositivo univoco con e senza nome atteso | 200 | Anteprima | Una riga `DRY_RUN` in entrambi i casi. Nome atteso facoltativo in anteprima e obbligatorio per eseguire. ASM-020. |
-| 48 | `sync_rooms_from_ha_areas` | `domains`, `manufacturer`, `remove_wrong_groups`, `execute`, `confirm`, `max_actions`, `output_dir` | Registri locali senza corrispondenze, rimozioni disabilitate | 200 | Nessun candidato | Righe con `entity_not_found`, zero operazioni. Percorso di esclusione esplicito rifiutato. |
+| 48 | `sync_rooms_from_ha_areas` | `domains`, `manufacturer`, `remove_wrong_groups`, `execute`, `confirm`, `max_actions`, `output_dir` | Registri locali senza corrispondenze, rimozioni disabilitate | 200 | Nessun candidato | Righe con `entity_not_found`, zero operazioni. Con `ignore_path` non vuoto restituisce 400. |
 | 49 | `suggest_ha_areas_from_alexa` | `domains`, `manufacturer`, `output_dir` | Inventario e registri locali | 200 | Nessun candidato | Valutazione eseguita, righe saltate. Nessuna assegnazione utilizzabile in questa installazione. |
-| 50 | `apply_ha_area_suggestions` | `report_path`, `actions`, `max_actions`, `execute`, `confirm`, `output_dir` | Report 49, poi proposta di prova su diagnostica HA e area esistente | 200 | Anteprima | Prima zero proposte, poi una valida con precondizioni verificate. Nessun cambio di area. |
+| 50 | `apply_ha_area_suggestions` | `report_path`, `actions`, `max_actions`, `execute`, `confirm`, `output_dir` | Report 49 e proposta controllata su una diagnostica ASM e area temporanea | 200 | Scrittura HA | Una sola assegnazione su una diagnostica. Proposta obsoleta respinta, ripristino verificato in 41. |
 
 ## Voce e regole
 
@@ -152,7 +187,7 @@ un account condiviso.
 | 55 | `build_policy_editor` | `ignore_path`, `triage_report_path`, `include_suggestions`, `output_dir` | Report 53 e regole 54 | 200 | Analisi | Separa le proposte dalle regole già presenti. Nessun errore di lettura. |
 | 56 | `render_policy` | `ignore_path`, `triage_report_path`, `include_suggestions`, `output_dir` | Report 53 e file di regole | 200 | Anteprima file | Genera il contenuto proposto senza duplicati o errori. File invariato. |
 | 57 | `build_approved_policy_plan` | `ignore_path`, `report_path`, `entries`, `approval_note`, `output_dir` | Editor 55, poi due proposte sintetiche | 200 | Piano | Una scelta esplicita produce una voce. `entries` obbligatorio. Lista vuota, assente, duplicata o con voci estranee respinta con 400. ASM-016. |
-| 58 | `apply_policy` | `report_path`, `expected_source_hash`, `ignore_path`, `execute`, `confirm`, `output_dir` | Piano 57 con una voce, impronta e file isolato | 200 | Anteprima | Una differenza, zero scritture sulla policy. Impronta errata respinta. |
+| 58 | `apply_policy` | `report_path`, `expected_source_hash`, `ignore_path`, `execute`, `confirm`, `output_dir` | Piano 57 con una voce, impronta e file isolato | 200 | Scrittura e recupero | Una regola approvata, scritta e rimossa ripristinando il backup. Impronta errata respinta con 400. |
 
 ## Controller e nomi
 
@@ -207,7 +242,8 @@ del vecchio confronto consentono di riconoscerlo. Lo stesso esempio che in
    originale. Rimuovere i dati temporanei e verificare pannello, sessione,
    60 servizi e 19 entità diagnostiche. Tutti questi riscontri sono riusciti.
 
-Restano aperte le esecuzioni con scrittura, la ricerca reale, l'adozione in
-Alexa, le prove hardware e i casi senza candidati. Il [riferimento dei servizi](RIFERIMENTO_SERVIZI_IT.md)
+Per le scritture in un account Alexa dedicato, la ricerca reale, l'adozione,
+le prove hardware e i casi senza candidati occorre ancora un collaudo.
+Il [riferimento dei servizi](RIFERIMENTO_SERVIZI_IT.md)
 descrive gli input. Il [registro del pannello](VERIFICA_PANNELLO_IT.md)
 riporta le prove precedenti.

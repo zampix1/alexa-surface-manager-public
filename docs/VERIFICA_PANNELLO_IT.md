@@ -1,8 +1,35 @@
 # Revisione del pannello prima della beta
 
 **Aggiornamento del 12 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–14B includono un collaudo su una seconda istanza
+dati sintetici. Le fasi 11–14C includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14C · Coda, conferme e ripristini
+
+L'API del pannello restituisce 400 se l'impronta indicata non corrisponde
+al piano di esposizione, di regole o di riparazione. Anche la sincronizzazione
+con un percorso di esclusione non supportato restituisce 400. Le risposte
+indicano il campo da rivedere e omettono percorsi e impronte.
+
+Con AMP autenticato, su quattro proposte di prova l'API HA ha prodotto
+quattro permessi distinti e quattro report. Ciascun report indicava un
+solo bersaglio in anteprima e corrispondeva alla revisione restituita.
+Una revisione diversa ha prodotto 409. Dopo il test la cartella iniziale
+è stata verificata nell'API e nella configurazione salvata.
+
+Per verificare le quattro modifiche in coda, un processo separato ha caricato
+i servizi installati con un catalogo Alexa simulato e la rete bloccata. Le
+due rinomine, l'aggiunta e la rimozione hanno modificato il catalogo previsto.
+Il pannello ha respinto una conferma incompleta (400), un piano modificato
+e una destinazione cambiata (409). Sei riutilizzi del permesso di anteprima
+sono stati respinti. Sono stati riletti 14 report, comprese le prove separate
+di riparazione e ripristino.
+
+Per annullare un'assegnazione HA, seleziona il report dell'esecuzione riuscita
+e controlla l'anteprima. Il pannello consente solo la simulazione del ripristino.
+L'esecuzione richiede il servizio HA 41. I tre file YAML si recuperano a mano
+dalla copia indicata nel rispettivo report. La [matrice](MATRICE_SERVIZI_14A_IT.md#fase-14c)
+separa le modifiche locali dalle prove con il catalogo simulato.
 
 ## Fase 14B · Ripetizione dopo le sei correzioni
 

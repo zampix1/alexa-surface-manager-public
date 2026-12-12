@@ -123,7 +123,7 @@ from .policy_writers import (
 )
 from .policy_paths import resolve_policy_path
 from .voice_graph import build_voice_room_scopes
-from .write_helpers import _atomic_write_text
+from .write_helpers import _atomic_write_text, _backup_before_write, _read_original
 from .yaml_logic import (
     _apply_alexa_yaml_plan_to_text,
     _entity_config_from_payload,
@@ -143,6 +143,7 @@ from .report_helpers import (
     ServiceValidationError,
     _config_child_path,
     _latest_report_paths,
+    _read_apply_source,
     _read_json_path,
     _source_report_fingerprint,
 )
@@ -198,7 +199,6 @@ from .service_handlers_yaml import (
     build_yaml_cleanup_plan as _yaml_build_yaml_cleanup_plan,
     build_semantic_yaml_plan as _yaml_build_semantic_yaml_plan,
     build_approved_yaml_plan as _yaml_build_approved_yaml_plan,
-    read_yaml_plan_source,
     render_alexa_yaml as _yaml_render_alexa_yaml,
 )
 from .service_handlers_semantic import (
@@ -5231,8 +5231,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
                         f"No {SERVICE_BUILD_ALEXA_YAML_PLAN} or {SERVICE_BUILD_APPROVED_YAML_PLAN} report found"
                     )
                 plan_path = max(candidates, key=lambda path: path.stat().st_mtime)
-            source_report = _source_report_fingerprint(plan_path, call)
-            plan_report = read_yaml_plan_source(plan_path)
+            plan_report, source_report = _read_apply_source(plan_path, call)
+            plan_report["path"] = str(plan_path)
             raw_selected_actions = call.data.get("actions", [])
             selected_actions = []
             if raw_selected_actions != []:
@@ -5243,7 +5243,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 _validated_yaml_actions(plan_report, plan_report.get("safe_actions"), allow_review=False)
             raw_yaml_path = call.data.get("yaml_path") or plan_report.get("source_yaml_path") or plan_report.get("yaml_path") or "alexa.yaml"
             yaml_path = _config_child_path(config_path, raw_yaml_path, default_name="alexa.yaml", label="Alexa YAML")
-            original_text = yaml_path.read_text(encoding="utf-8")
+            original_bytes, original_text = _read_original(yaml_path)
             updated_text, results = _apply_alexa_yaml_plan_to_text(
                 original_text,
                 plan_report,
@@ -5271,11 +5271,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
             elif execute and confirm:
                 status = "EXECUTED" if changed else "NO_CHANGE"
                 if changed:
-                    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                    backup = yaml_path.with_name(f"{yaml_path.name}.bak_alexa_surface_manager_{stamp}")
-                    backup.write_text(original_text, encoding="utf-8")
+                    backup_path = _backup_before_write(yaml_path, original_bytes)
                     _atomic_write_text(yaml_path, updated_text)
-                    backup_path = str(backup)
                 for result in results:
                     if result.get("status") == "PLANNED":
                         result["status"] = "EXECUTED" if changed else "NO_CHANGE"
@@ -5329,17 +5326,13 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
         path = _report_path_from_call(client, call, SERVICE_BUILD_REPAIR_PLAN)
 
-        def read_report() -> dict[str, Any]:
-            return json.loads(path.read_text(encoding="utf-8"))
-
-        plan = await hass.async_add_executor_job(read_report)
+        plan, source = await hass.async_add_executor_job(_read_apply_source, path, call)
         if "physical_contract_version" in plan:
             from .physical_plan import apply_physical_plan
             if sections != {"physical_changes"}:
                 raise HomeAssistantError("Physical corrections require sections=['physical_changes'] explicitly")
             if execute and not call.data.get("expected_source_hash"):
                 raise HomeAssistantError("Physical corrections require the reviewed expected_source_hash")
-            source = await hass.async_add_executor_job(_source_report_fingerprint, path, call)
             report = await apply_physical_plan(hass, client, plan, execute=execute, max_actions=max_actions)
             report.update(plan_path=str(path), source_report=source, sections=["physical_changes"])
             report_path = await client.async_write_report(SERVICE_APPLY_REPAIR_PLAN, report, _output_dir(hass, call))
@@ -5669,13 +5662,37 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     entity_id = data.get("entity_id")
                     if not entity_id or "area_id" not in data or data.get("area_id") == "":
                         return {**base, "status": "SKIPPED", "reason": "missing_entity_or_area"}
+                    area_id = data.get("area_id")
+                    if section == "ha_area_suggestions":
+                        # The apply report already records the explicit area and device inheritance.
+                        previous = source.get("current_area_preconditions")
+                        if (
+                            source.get("assignment_target") != "entity"
+                            or source.get("entity_id") != entity_id
+                            or not source.get("suggested_area_id")
+                            or not isinstance(previous, dict)
+                            or previous.get("version") != 2 or not previous.get("entity_exists")
+                            or previous.get("entity_area_id") != area_id
+                        ):
+                            return {**base, "status": "SKIPPED", "reason": "entity_area_rollback_preconditions_missing"}
+                        device_registry = dr.async_get(hass)
+                        current = _ha_area_assignment_snapshot(entity_registry, device_registry, entity_id)
+                        if current != {**previous, "entity_area_id": source["suggested_area_id"]}:
+                            return {**base, "status": "SKIPPED", "reason": "stale_entity_area_rollback"}
+                        if area_id is not None and _registry_item(
+                            ar.async_get(hass), "async_get_area", "areas", str(area_id)
+                        ) is None:
+                            return {**base, "status": "SKIPPED", "reason": "suggested_ha_area_not_found"}
                     if not execute:
                         return base
-                    area_id = data.get("area_id")
                     entity_registry.async_update_entity(
                         str(entity_id),
                         area_id=str(area_id) if area_id is not None else None,
                     )
+                    if section == "ha_area_suggestions" and _ha_area_assignment_snapshot(
+                        entity_registry, device_registry, entity_id
+                    ) != previous:
+                        raise HomeAssistantError("HA entity area rollback could not be verified")
                     return {**base, "status": "EXECUTED", "ok": True}
 
                 if service == "config/device_registry/update":
@@ -6025,7 +6042,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     async def sync_rooms_from_ha_areas(call: ServiceCall) -> None:
         if call.data.get(CONF_IGNORE_PATH):
-            raise HomeAssistantError(
+            raise ServiceValidationError(
                 "sync_rooms_from_ha_areas does not apply exclusions. "
                 "Review a dry run without ignore_path before proceeding."
             )
@@ -6529,8 +6546,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                         f"No {SERVICE_RENDER_POLICY} or {SERVICE_BUILD_APPROVED_POLICY_PLAN} report found"
                     )
                 render_path = max(candidates, key=lambda path: path.stat().st_mtime)
-            source_report = _source_report_fingerprint(render_path, call)
-            render_report = _read_json_path(render_path)
+            render_report, source_report = _read_apply_source(render_path, call)
             render_report["path"] = str(render_path)
             applied = _apply_ignore_policy_report(
                 render_report,

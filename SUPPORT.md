@@ -11,11 +11,19 @@ account and administrator access. Start with [session and inventory checks](READ
 The manual installation and a representative set of access checks passed
 on Home Assistant OS 18.4 with Core 2026.12.2 and AMP 5.24.1. The checks
 covered administrator, standard and anonymous requests to panel endpoints,
-direct HA service access and rejection of missing queue previews. The
-[validation notes](docs/AI_HANDOFF.md) describe the limits of these tests.
+direct HA service access and rejection of missing queue previews.
+The [service matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14c) lists
+local writes, verified recovery and the four authenticated previews.
+Queued changes used a simulated Alexa catalog. See the
+[validation notes](docs/AI_HANDOFF.md) for the limits of these tests.
 
 Review every proposed cloud or configuration change first. Follow the
 individual action's `execute` and, where required, `confirm` settings.
+
+If a request returns HTTP 400 for `expected_source_hash`, review the
+current report and compare its SHA-256 with the value you sent. For room
+sync, a nonempty `ignore_path` is rejected because this operation does
+not apply exclusions. Review all proposed memberships before proceeding.
 
 Private Amazon group discovery can fail. Check the latest inventory before
 assuming that a requested change succeeded. Amazon can change the private

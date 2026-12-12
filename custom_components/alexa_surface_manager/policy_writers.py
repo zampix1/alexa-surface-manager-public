@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import DEFAULT_IGNORE_PATH, SERVICE_APPLY_POLICY, SERVICE_APPLY_SEMANTIC_POLICY
 from .report_helpers import _config_child_path
-from .write_helpers import _atomic_write_text
+from .write_helpers import _atomic_write_text, _backup_before_write, _read_original
 
 
 def _ignore_policy_path(config_path: Path, raw_path: Any = None) -> Path:
@@ -128,7 +128,7 @@ def _apply_semantic_policy_report(
         default_name="alexa_surface_manager/semantic_devices.yaml",
         label="Semantic policy YAML",
     )
-    original_text = policy_path.read_text(encoding="utf-8") if policy_path.exists() else ""
+    original_bytes, original_text = _read_original(policy_path) if policy_path.exists() else (None, "")
     updated_text = rendered_yaml if rendered_yaml.endswith("\n") else rendered_yaml + "\n"
     changed = updated_text != original_text
     diff = list(
@@ -160,11 +160,7 @@ def _apply_semantic_policy_report(
         status = "EXECUTED" if changed else "NO_CHANGE"
         if changed:
             policy_path.parent.mkdir(parents=True, exist_ok=True)
-            if policy_path.exists():
-                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                backup = policy_path.with_name(f"{policy_path.name}.bak_alexa_surface_manager_{stamp}")
-                backup.write_text(original_text, encoding="utf-8")
-                backup_path = str(backup)
+            backup_path = _backup_before_write(policy_path, original_bytes)
             _atomic_write_text(policy_path, updated_text)
         result["status"] = status
 
@@ -221,7 +217,7 @@ def _apply_ignore_policy_report(
                     errors.append({"key": key, **row})
 
     policy_path = _ignore_policy_path(config_path, raw_policy_path)
-    original_text = policy_path.read_text(encoding="utf-8") if policy_path.exists() else ""
+    original_bytes, original_text = _read_original(policy_path) if policy_path.exists() else (None, "")
     updated_text = rendered_yaml if rendered_yaml.endswith("\n") else rendered_yaml + "\n"
     changed = updated_text != original_text
     diff = list(
@@ -253,11 +249,7 @@ def _apply_ignore_policy_report(
         status = "EXECUTED" if changed else "NO_CHANGE"
         if changed:
             policy_path.parent.mkdir(parents=True, exist_ok=True)
-            if policy_path.exists():
-                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                backup = policy_path.with_name(f"{policy_path.name}.bak_alexa_surface_manager_{stamp}")
-                backup.write_text(original_text, encoding="utf-8")
-                backup_path = str(backup)
+            backup_path = _backup_before_write(policy_path, original_bytes)
             _atomic_write_text(policy_path, updated_text)
         result["status"] = status
 

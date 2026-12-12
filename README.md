@@ -12,8 +12,10 @@ account. On a test instance missing your real Home Assistant entities, review
 the inventory only. Reconciliation proposals could affect the shared account.
 
 **Start with read-only analysis.** The panel keeps selection references only.
-Changes require a fresh proposal and a matching preview. Tests cover blocked
-previews and previously saved queues. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
+Changes require a fresh proposal and a matching preview. All four queue
+actions ran against a simulated Alexa catalog. On a separate Home Assistant
+instance, we verified actual file writes, backup recovery, floor assignment
+and entity area rollback. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
 
 **Upgrading direct service calls.** Regenerate the source reports and review
 the selection before applying changes. `build_approved_policy_plan` requires
@@ -23,6 +25,14 @@ Both reject empty or mismatched selections. The separate `apply_alexa_yaml_plan`
 uses the plan's safe actions when its filter is empty or omitted. Keep
 execution disabled while reviewing the diff. See the [60-service test
 matrix](docs/MATRICE_SERVIZI_14A_IT.md) for examples and verification limits.
+
+**Recovery.** Save the reviewed report and its SHA-256. A mismatch on
+`apply_alexa_yaml_plan`, `apply_policy` or `apply_repair_plan` returns HTTP
+400. Review the current source before retrying. The hash identifies the
+report. Check the target file separately. For an existing file, restore
+the exact backup recorded in `backup_path` manually. For an entity assigned
+by `apply_ha_area_suggestions`, preview `rollback_apply_report` on the
+successful execution report. A stale assignment is skipped.
 
 ## Before installing
 

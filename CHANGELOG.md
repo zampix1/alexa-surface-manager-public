@@ -52,6 +52,24 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14C writes and recovery
+
+- ASM-022. A mismatched source hash for YAML, policy or repair plans and a
+  nonempty `ignore_path` on room sync now produce HTTP 400. The panel
+  forwards explicit hashes on those three previews. Validation and parsing
+  use the same bytes, including ordinary repair plans.
+- ASM-023. Each change to an existing protected file creates a unique
+  backup. ASM verifies the original bytes, including CRLF line endings.
+  Recovery from these backups remains manual.
+- ASM-024. Rollback of an entity area assigned by the suggestions service
+  checks the recorded target, area and inherited device state. It skips
+  stale or incomplete evidence and verifies the restored state.
+- ASM-025. Physical plans now read the iterable device registry exposed by
+  Core 2026.12.2. Invalid or repeated device IDs stop the plan.
+- Repeated the [service matrix](docs/MATRICE_SERVIZI_14A_IT.md) on a
+  separate installation. Exercised local writes and recovery there.
+  Tested the four queued mutations and two reverse renames offline.
+
 ### Phase 14B service fixes
 
 - ASM-016 and ASM-017 require explicit, nonempty selections for policy and

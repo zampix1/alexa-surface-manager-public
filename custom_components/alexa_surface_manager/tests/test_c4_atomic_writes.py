@@ -168,6 +168,29 @@ class IgnorePolicyApplyTest(unittest.TestCase):
         self.assertEqual(len(backups), 1, "backup not created")
         self.assertEqual(backups[0].read_text(encoding="utf-8"), "homeless_entities:\n- script.original\n")
 
+    def test_backups_preserve_exact_bytes_and_never_reuse_names(self):
+        first = b"# first\r\nhomeless_entities: []\r\n"
+        second = b"# second\r\nhomeless_entities: []\r\n"
+        self.policy.write_bytes(first)
+        one = Path(self._apply(execute=True, confirm=True)["backup_path"])
+        self.policy.write_bytes(second)
+        two = Path(self._apply(execute=True, confirm=True)["backup_path"])
+        self.assertNotEqual(one, two)
+        self.assertEqual((one.read_bytes(), two.read_bytes()), (first, second))
+        self.assertIsNone(self._apply(execute=True, confirm=True)["backup_path"])
+
+    def test_backup_failure_or_changed_input_prevents_replacement(self):
+        from unittest.mock import patch
+        before = self.policy.read_bytes()
+        with patch.object(fa.os, "fsync", side_effect=OSError("test")):
+            with self.assertRaises(OSError):
+                self._apply(execute=True, confirm=True)
+        self.assertEqual(list(self.policy.parent.iterdir()), [self.policy])
+        for old in (None, b"outdated"):
+            with self.assertRaises(OSError):
+                fa._backup_before_write(self.policy, old)
+        self.assertEqual(self.policy.read_bytes(), before)
+
     def test_dry_run_does_not_write(self) -> None:
         result = self._apply(execute=False, confirm=False)
         self.assertNotEqual(result["status"], "EXECUTED")

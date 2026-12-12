@@ -79,7 +79,7 @@ Poche definizioni pratiche che useremo in tutto il manuale.
 - **Artefatto di staging** — un file di lavoro (editor, piano, anteprima) che *prepara* una futura modifica senza applicarla.
 - **Anteprima / prova a vuoto (preview/dry-run)** — l'esecuzione in modalità "prova" che calcola *cosa cambierebbe*, senza toccare Alexa né i file reali.
 - **Esegui / applica (execute/apply)** — l'esecuzione reale del piano già rivisto.
-- **Source hash** — l'impronta del report approvato: serve a impedire di applicare un piano diverso da quello che hai revisionato. Accettato solo da due servizi (vedi §6).
+- **Source hash** — impronta SHA-256 del report sorgente approvato. Tre servizi la usano per verificare che il piano sia quello che hai esaminato (§6).
 - **Backup** — copia `.bak_*` del file, creata automaticamente dai tre servizi che scrivono file protetti, prima di sovrascrivere.
 - **Rollback** — annullamento di un'applicazione precedente. **Esiste solo per alcune azioni** (vedi §16); non è universale.
 - **File protetto** — `alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml`: scritti solo in modo controllato, con backup.
@@ -174,7 +174,7 @@ Chiarimenti importanti:
 | **RO** (sola lettura, nessun file) | **0** | — | nessuno | nessuno | n/a |
 | **LW** (scrive un report) | **25** | Alexa in lettura o nessuno | report | nessuno | n/a |
 | **PX** (anteprima/staging) | **18** | Alexa in lettura o nessuno | artefatto di staging | prova a vuoto | n/a |
-| **MUT** (mutazione) | **17** | Alexa / Home Assistant / file protetti / cancellazione | report, scrittura protetta, cancellazione o evento | da `execute` a `execute+confirm` (+ hash su 2) | limitato |
+| **MUT** (mutazione) | **17** | Alexa / Home Assistant / file protetti / cancellazione | report, scrittura protetta, cancellazione o evento | da `execute` a `execute+confirm` (hash su 3 servizi) | limitato |
 
 > I 17 servizi MUT includono il controller interno `control_master_light`. Questo servizio pubblica un evento di esito e non scrive file. Per comandare la luce richiede `execute` e `confirm`.
 
@@ -189,9 +189,9 @@ ASM è costruito attorno al principio **"anteprima prima, applica solo con confe
 - **`execute` è predefinito a `false`.** Se non chiedi esplicitamente l'esecuzione, l'operazione resta una prova a vuoto.
 - **`confirm` è richiesto solo per alcuni servizi.** I piani di applicazione (esposizione, policy, riparazioni, autofix, sync stanze, discovery) e le **eliminazioni** richiedono `execute` **e** `confirm`. Alcune mutazioni singole (rinomina, aggiunta/rimozione da un gruppo) richiedono **solo `execute`**. **Non dare per scontato che ogni mutazione richieda `confirm`.**
 - **Nel pannello si digita `EXECUTE`.** La coda richiede di scrivere la parola `EXECUTE` per abilitare l'esecuzione delle azioni che la prevedono.
-- **`expected_source_hash` è accettato solo da due servizi:** `apply_policy` e `apply_alexa_yaml_plan`. È un controllo aggiuntivo che rifiuta un piano diverso da quello approvato, ma **resta opzionale** a livello di servizio (se non lo passi, l'applicazione procede comunque). **Non dare per scontato che ogni applicazione accetti un hash.**
+- **`expected_source_hash`** è facoltativo per `apply_policy`, `apply_alexa_yaml_plan` e i piani ordinari di `apply_repair_plan`. Per le correzioni fisiche indica `sections: [physical_changes]` anche in anteprima. **Per eseguirle serve l'impronta** del piano approvato.
 - **Il pannello può imporre protezioni più severe delle chiamate di servizio grezze.** Alcune azioni che dal pannello sono forzate a prova a vuoto possono invece essere eseguite con una chiamata di servizio diretta. Le automazioni e le chiamate manuali possono quindi aggirare parte della guida del pannello.
-- **Backup `.bak` automatici** — i tre servizi che scrivono file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`) creano automaticamente una copia `<file>.bak_...` prima di sovrascrivere.
+- **Backup automatici.** Prima di sovrascrivere un file protetto, ASM salva una copia `.bak_...` con un nome univoco. La copia conserva tutti i byte originali.
 - **Il rollback è limitato, non universale** (vedi §16).
 
 > ⚠️ **Quattro avvertenze da non dimenticare.**
@@ -426,12 +426,11 @@ Ogni caso segue la stessa struttura. Il "livello di rischio" si riferisce all'az
 
 ### P. Source hash non corrispondente
 - **Situazione:** un'applicazione viene rifiutata per hash non corrispondente.
-- **Cosa significa:** il report è cambiato dopo la tua revisione (riguarda solo `apply_policy` e `apply_alexa_yaml_plan`).
+- **Cosa significa.** Il report scelto da `apply_policy`, `apply_alexa_yaml_plan` o `apply_repair_plan` non corrisponde all'impronta fornita. L'API REST di HA risponde con HTTP 400.
 - **Dove andare:** Applica.
-- **Prima azione sicura:** rigenera il report e **rivedilo di nuovo**.
-- **Report/risultato atteso:** nuovo report con nuovo hash consigliato.
-- **Eventuale correzione:** copia il nuovo hash e riapplica.
-- **Come verificare:** l'applicazione procede.
+- **Prima azione sicura.** Controlla il percorso del report e ripeti l'anteprima.
+- **Verifica.** Rivedi le azioni e i destinatari, poi approva il piano solo se corrisponde alla tua scelta.
+- **Eventuale correzione.** Usa l'impronta del report sorgente appena approvato.
 - **Ripristino/limite:** nessuna mutazione avvenuta finché l'hash non combacia.
 - **Rischio:** basso (il controllo ti protegge).
 
@@ -573,7 +572,7 @@ Lista di controllo rigorosa. Non saltare passaggi.
 2. **Ispeziona il bersaglio esatto:** capisci se cambierai **Alexa**, **Home Assistant** o un **file protetto**.
 3. **Genera l'anteprima (dry-run):** produci il piano senza eseguire.
 4. **Rivedi le azioni:** leggi le azioni sicure, quelle da verificare e quelle **bloccate**.
-5. **Cattura l'hash consigliato** dove disponibile (`apply_policy`, `apply_alexa_yaml_plan`).
+5. **Conserva l'impronta del report sorgente** per `apply_policy`, `apply_alexa_yaml_plan` e `apply_repair_plan` (§6).
 6. **Fai il backup** del file/stato rilevante (oltre al `.bak` automatico dei writer protetti).
 7. **Esegui solo il piano approvato:** `execute` (e `confirm`/`EXECUTE` dove richiesto).
 8. **Verifica la superficie toccata:** l'audit giusto per ciò che hai cambiato (non solo la sessione).
@@ -592,8 +591,9 @@ Distingui i tipi di modifica: **rinomina / appartenenza gruppi** (reversibili, s
 - assegnazione area in Home Assistant;
 - alcune azioni dei piani di riparazione/autofix (quelle di rinomina/appartenenza).
 
-**Recuperabile dal backup `.bak` (nessun rollback di servizio, ma NON irreversibile):**
-- l'applicazione su file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`): non esiste un rollback di servizio, ma il file è **recuperabile ripristinando la copia `.bak_...`** creata automaticamente prima della scrittura. Questa **non** è un'operazione irreversibile come le eliminazioni.
+**Ripristino manuale dei file protetti**
+
+Per `apply_alexa_yaml_plan`, `apply_policy` e `apply_semantic_policy` cerca `backup_path` nel report di esecuzione. Se il file esisteva, conserva la versione attuale e copia il backup al posto del file modificato. Se il file è stato creato da zero, manca una versione precedente da ripristinare.
 
 **Non reversibile — nessun recupero automatico né dal `.bak`:**
 - `delete_endpoint` — eliminazione dispositivo Alexa;
@@ -601,7 +601,7 @@ Distingui i tipi di modifica: **rinomina / appartenenza gruppi** (reversibili, s
 - `prune_reports` — cancellazione dei report;
 - `start_discovery` — discovery Amazon.
 
-Per i tre writer di file protetti, il recupero consiste nel **rinominare/copiare il file `.bak_...`** al posto di quello corrente.
+Per ripristinare l'area di un'entità, seleziona il report di esecuzione di `apply_ha_area_suggestions`. Verifica l'entità e l'area precedente nell'anteprima prima di approvare il ripristino. Poi controlla l'area in HA.
 
 > ⚠️ **`rollback_apply_report` — leggere con attenzione.**
 > - Il gate dell'handler è **solo `execute`**: **non** c'è `confirm`, né nello schema né nel codice.
@@ -636,7 +636,7 @@ Per i tre writer di file protetti, il recupero consiste nel **rinominare/copiare
 8. **Inventario parziale** → probabile sessione instabile o throttling: attendi e riprova; non applicare correzioni su dati parziali.
 9. **Throttling di Amazon** → riduci la frequenza delle richieste, riprova più tardi.
 10. **Azione rifiutata/bloccata** → mancava `confirm`, o un parametro non valido: rivedi e riprova in prova a vuoto.
-11. **Hash non corrispondente** → il report è cambiato: rigenera, rivedi, riapplica con il nuovo hash.
+11. **Hash non corrispondente** → controlla il report sorgente e rivedi l'anteprima (§10, caso P).
 12. **Percorso protetto rifiutato** → stai puntando fuori dalla cartella consentita sotto `<config>`: correggi il percorso.
 13. **Mutazione riuscita solo in parte** → apri il report di esecuzione, individua le azioni fallite, valuta rollback (dove reversibile) o recupero manuale.
 14. **Vecchi ID dopo una migrazione di dominio** → possono restare entità diagnostiche orfane.
@@ -690,7 +690,7 @@ ASM riutilizza la sessione di AMP senza modificarne i file. Nei log oscura i cam
 | Artefatto di staging | staging artifact | File di lavoro che prepara una modifica | Non è ancora una modifica |
 | Applica | apply / execute | Esecuzione reale | Richiede gate; può essere irreversibile |
 | Conferma | confirm | Secondo consenso richiesto da alcuni servizi | Non tutti i servizi lo richiedono |
-| Impronta report | source hash | Controllo che il piano sia quello approvato | Solo 2 servizi, opzionale |
+| Impronta report | source hash | Controllo del piano approvato in tre servizi | Obbligatoria per eseguire `physical_changes` |
 | Copia di sicurezza | `.bak` backup | Copia automatica prima di sovrascrivere | Serve per il ripristino manuale |
 | Ripristino | rollback | Annullamento di un'azione | Limitato, non universale |
 | File protetto | protected file | `alexa.yaml`/`ignore.yaml`/`semantic_devices.yaml` | Scrittura controllata con backup |
@@ -712,7 +712,7 @@ ASM riutilizza la sessione di AMP senza modificarne i file. Nei log oscura i cam
 **Azioni irreversibili (nessun recupero automatico):** `delete_endpoint`, `delete_group`, `prune_reports`, `start_discovery`.
 **Senza rollback ma recuperabili dal `.bak`:** le scritture su file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`).
 
-**File da non sovrascrivere alla leggera:** `alexa.yaml`, `ignore.yaml`, `semantic_devices.yaml` (fai sempre affidamento sul `.bak`).
+**File protetti.** Prima di modificare `alexa.yaml`, `ignore.yaml` o `semantic_devices.yaml`, verifica il tuo backup. ASM crea una copia solo se sovrascrive un file esistente.
 
 **Se AMP fallisce:** il problema è a monte → ri-autentica in AMP, poi ricontrolla la sessione in ASM.
 

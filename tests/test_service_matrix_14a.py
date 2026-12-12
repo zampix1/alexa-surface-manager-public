@@ -1,4 +1,4 @@
-"""Keep the service matrix and its 14B retest aligned with the public catalog."""
+"""Keep the service matrix and its retests aligned with the public catalog."""
 
 import re
 import unittest
@@ -38,3 +38,18 @@ class ServiceMatrix14ATest(unittest.TestCase):
                 )
                 expected_http = "400" if service == "control_master_light" else "200"
                 self.assertEqual(cells[4], expected_http)
+
+    def test_execution_evidence_is_separate_from_previews(self) -> None:
+        matrix = MATRIX.read_text(encoding="utf-8")
+        rows = {
+            int(cells[0]): cells[5]
+            for line in matrix.splitlines()
+            if re.match(r"^\| \d\d \|", line)
+            for cells in [line.strip("| ").split(" | ")]
+        }
+        local = {"Scrittura e recupero", "Pulizia locale", "Scrittura HA", "Ripristino HA"}
+        self.assertEqual({i for i, status in rows.items() if status in local}, {7, 16, 20, 38, 41, 50, 58})
+        for i in (42, 43, 45, 46):
+            self.assertEqual(rows[i], "Anteprima")
+        self.assertIn("## Fase 14C", matrix)
+        self.assertIn("trasporto Amazon simulato", matrix)

@@ -1,15 +1,17 @@
 """Reconcile HA form metadata with registered schemas and native dispatch inputs."""
 
+import hashlib
 import json
 from pathlib import Path
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import voluptuous as vol
 import yaml
 
 from test_c3_confirm_gating import FakeCall, _make, fa
 from test_configured_ignore_paths import SchemaAwareServices
+from test_panel_bound_preview import Request, View
 from alexa_surface_manager import native_bridge, panel
 
 
@@ -57,10 +59,90 @@ class ServiceFieldsTest(unittest.IsolatedAsyncioTestCase):
         service = fa.SERVICE_SYNC_ROOMS_FROM_HA_AREAS
         for execute in (True, False):
             data = self.schemas[service]({"ignore_path": "policy.yaml", "execute": execute, "confirm": True})
-            with self.subTest(execute=execute), self.assertRaisesRegex(fa.HomeAssistantError, "exclusions"):
+            with self.subTest(execute=execute), self.assertRaisesRegex(fa.ServiceValidationError, "exclusions"):
                 await self.handlers[service](FakeCall(data))
         self.assertEqual(self.client.fetch_calls, 0)
         self.assertEqual(self.client.membership_calls, [])
+        self.assertEqual(self.hass.bus.events, [])
+
+    async def test_source_pins_stop_each_handler_before_side_effects(self):
+        source = self.config / "private-source.json"
+        self.client.async_write_report = AsyncMock()
+        for service, report, sections in (
+            (fa.SERVICE_APPLY_ALEXA_YAML_PLAN, {}, {}),
+            (fa.SERVICE_APPLY_POLICY, {}, {}),
+            (fa.SERVICE_APPLY_REPAIR_PLAN, {"findings": {}}, {}),
+            (fa.SERVICE_APPLY_REPAIR_PLAN, {"physical_contract_version": 1}, {"sections": ["physical_changes"]}),
+        ):
+            content = json.dumps(report).encode()
+            source.write_bytes(content)
+            for execute in (True, False):
+                data = self.schemas[service]({
+                    **sections, "execute": execute, "confirm": True,
+                    "report_path": str(source), "expected_source_hash": "0" * 64,
+                })
+                with self.subTest(service=service, report=report, execute=execute):
+                    with self.assertRaisesRegex(fa.ServiceValidationError, "expected_source_hash") as caught:
+                        await self.handlers[service](FakeCall(data))
+                    for private in (source.name, "0" * 64, hashlib.sha256(content).hexdigest()):
+                        self.assertNotIn(private, str(caught.exception))
+                    self.assertEqual(source.read_bytes(), content)
+        self.assertEqual(list(self.config.iterdir()), [source])
+        self.client.async_write_report.assert_not_awaited()
+        self.assertEqual(self.client.fetch_calls, 0)
+        self.assertEqual(self.hass.bus.events, [])
+
+    def test_panel_hash_is_scoped_to_services_accepting_it(self):
+        for service, schema in self.schemas.items():
+            with self.subTest(service=service):
+                accepts = "expected_source_hash" in schema.schema
+                cleaned = panel._clean_action(service, {"expected_source_hash": "sample"})
+                self.assertEqual("expected_source_hash" in cleaned, accepts)
+                if accepts:
+                    with self.assertRaises(ValueError):
+                        panel._clean_action(service, {"expected_source_hash": []})
+
+    def test_digest_and_apply_use_the_same_bytes(self):
+        path = self.config / "source.json"
+        original = b'{"value": "reviewed"}'
+        digest = hashlib.sha256(original).hexdigest()
+        with patch.object(Path, "read_bytes", side_effect=[original, b'{"value": "different"}']) as read:
+            plan, source = fa._read_apply_source(path, FakeCall({"expected_source_hash": digest}))
+        read.assert_called_once()
+        self.assertEqual(plan, {"value": "reviewed"})
+        self.assertEqual(source, {"path": str(path), "sha256": digest})
+
+    async def test_panel_rejects_bad_hash_and_unsupported_policy_without_preview(self):
+        self.hass.data[fa.DOMAIN][panel.DATA_PANEL_REGISTERED] = True
+        self.client.async_write_report = AsyncMock()
+        source = self.config / "private-source.json"
+        source.write_text('{"physical_contract_version": 1}', encoding="utf-8")
+        request = Request(hass_user=type("Admin", (), {"is_admin": True})())
+        request.app = {"hass": self.hass}
+
+        async def route(domain, service, data, blocking):
+            self.assertFalse(data["execute"])
+            await self.handlers[service](FakeCall(self.schemas[service](data)))
+
+        self.hass.services.async_call = route
+        pin = {"report_path": str(source), "expected_source_hash": "wrong-digest"}
+        for service, data, field in (
+            (fa.SERVICE_APPLY_ALEXA_YAML_PLAN, pin, "expected_source_hash"),
+            (fa.SERVICE_APPLY_POLICY, pin, "expected_source_hash"),
+            (fa.SERVICE_APPLY_REPAIR_PLAN, {**pin, "sections": ["physical_changes"]}, "expected_source_hash"),
+            (fa.SERVICE_SYNC_ROOMS_FROM_HA_AREAS, {"ignore_path": "private.yaml"}, "ignore_path"),
+        ):
+            with self.subTest(service=service):
+                request.payload = {"service": service, "data": data}
+                status, result = await View().post(request)
+                self.assertEqual(status, 400)
+                self.assertFalse(result["ok"])
+                self.assertIn(field, result["error"])
+                self.assertNotIn("private", result["error"])
+                self.assertNotIn("wrong-digest", result["error"])
+                self.assertNotIn("preview_token", result)
+        self.client.async_write_report.assert_not_awaited()
+        self.assertEqual(self.client.fetch_calls, 0)
         self.assertEqual(self.hass.bus.events, [])
 
 

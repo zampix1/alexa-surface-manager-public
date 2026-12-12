@@ -40,8 +40,8 @@ Tutte le schede usano il **dominio corrente** `alexa_surface_manager.<servizio>`
 
 - **`execute` è predefinito a `false`** su tutti i servizi mutanti: senza `execute: true` resta una prova a vuoto.
 - **`confirm` NON è universale.** Lo richiedono i piani apply, le eliminazioni, discovery, prune, sync stanze e aree HA, controllo della luce composta; **non** lo richiedono rinomina, appartenenza gruppi e `rollback_apply_report`.
-- **`expected_source_hash` è accettato solo da `apply_policy` e `apply_alexa_yaml_plan`**, ed è **opzionale** (se non passato, l'apply procede). Nessun altro servizio lo accetta.
-- **I tre scrittori di file protetti** (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`) creano un backup `.bak_...` automatico ma **non** hanno un rollback di servizio.
+- **Impronta del report sorgente.** `expected_source_hash` è facoltativo per `apply_policy`, `apply_alexa_yaml_plan` e i piani ordinari di `apply_repair_plan`. È obbligatorio per eseguire `physical_changes`. Se lo SHA-256 fornito è errato, l'API REST di HA risponde con **HTTP 400** prima di modificare la destinazione.
+- **Backup dei file protetti.** Prima di sovrascrivere un file, ASM ne salva una copia `.bak_...` con un nome univoco e gli stessi byte. Il ripristino è manuale. Un file creato da zero non ha una copia precedente.
 - **Il rollback è limitato, non universale** (vedi §9 e matrice §MUT).
 
 ## 4. Autorizzazioni e conferma
@@ -254,11 +254,11 @@ service: alexa_surface_manager.suggest_ha_areas_from_alexa
 
 ### `sync_rooms_from_ha_areas` — Allinea stanze Alexa alle aree HA
 
-Questa sincronizzazione confronta direttamente stanze e aree. Non applica le esclusioni di `ignore.yaml`. Un `ignore_path` esplicito non vuoto blocca la chiamata. Rivedi ogni riga prima di confermare.
+La sincronizzazione confronta stanze e aree senza applicare le esclusioni di `ignore.yaml`. Ometti `ignore_path`. Con un valore non vuoto, l'API REST di HA risponde con **HTTP 400** anche in anteprima. Rivedi ogni riga prima di confermare.
 
 - **Scopo:** allinea l'appartenenza dei gruppi Alexa alle aree HA. **Quando:** dopo aver rivisto un piano stanze. **Pannello:** Stanze (solo anteprima).
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione (solo appartenenza gruppi ADD/REMOVE)** · **Locale:** scrittura report.
-- **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali: `remove_wrong_groups` (default `false`), `domains`, `manufacturer` (default `Home Assistant`), `max_actions` (default 50), `ignore_path`. **Default/dry-run:** senza `execute` resta prova. **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** no.
+- **Campi opzionali:** `remove_wrong_groups` (default `false`), `domains`, `manufacturer` (default `Home Assistant`), `max_actions` (default 50). **Esecuzione.** Servono `execute: true` e `confirm: true`. Entrambi sono disattivati per impostazione predefinita. Nessun controllo tramite hash.
 - **Output:** report di sync. **Bersaglio reale:** **appartenenza gruppi Alexa** (aggiunta/rimozione membri). **Non** crea, rinomina o elimina gruppi. **Verifica:** `list_rooms`. **Recupero:** le azioni ADD/REMOVE hanno un'inversa, **ma la consumabilità di un report di sync da parte di `rollback_apply_report` non è verificata → usa una ri-sincronizzazione manuale inversa; non contare su un rollback automatico.** **Irreversibile:** no (ma recupero manuale). **Rifiuti:** `execute` senza `confirm`.
 ```yaml
 # Anteprima (sicura) — genera prima il piano:
@@ -274,7 +274,7 @@ service: alexa_surface_manager.build_room_sync_plan
 - **Scopo:** applica i suggerimenti di area alle entità di Home Assistant. **Quando:** dopo aver rivisto `suggest_ha_areas_from_alexa`. **Pannello:** Stanze (solo anteprima).
 - **Classe:** **MUT** · **Esterno:** **Home Assistant mutazione (area entità)** — **non** Alexa · **Locale:** scrittura report.
 - **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali: `plan_path`, `report_path`, `actions` (default `["suggest_set_area"]`), `max_actions` (default 50). **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** no.
-- **Output:** report di apply. **Bersaglio reale:** **area delle entità in HA** (registro). **Verifica:** controlla l'area dell'entità in HA. **Recupero:** **azione inversa** (riassegnazione area) via `rollback_apply_report`. **Irreversibile:** no. **Rifiuti:** `execute` senza `confirm`.
+- **Verifica e recupero.** Controlla l'area in HA e conserva il **report di esecuzione**. Per ripristinare l'area precedente di un'entità, passa quel report a `rollback_apply_report`. Verifica l'anteprima e approva il ripristino prima di eseguirlo.
 ```yaml
 # Anteprima (sicura):
 service: alexa_surface_manager.suggest_ha_areas_from_alexa
@@ -358,11 +358,13 @@ service: alexa_surface_manager.render_alexa_yaml
 - **Classe:** **MUT** · **Esterno:** nessuno (effetto indiretto su Alexa via file) · **Locale:** **scrittura file protetto** (`alexa.yaml`) + report.
 - **Selezione.** Se ometti `actions` o la lista è vuota, ASM usa le `safe_actions` del piano. Puoi simulare le proposte di `manual_review_actions`. Per eseguirle, genera prima un piano approvato con `build_approved_yaml_plan` e usa quel piano.
 - **Campi:** `execute` (default `false`), `confirm` (default `false`); **`expected_source_hash` (opzionale, accettato)**; opzionali `plan_path`, `report_path`, `yaml_path` (default `""`), `actions` (default `[]`), `max_actions` (default 10). **Default/dry-run:** senza `execute` calcola solo il diff. **Gate reale:** **execute + confirm** (+ hash opzionale) · **confirm:** **sì** · **hash:** **opzionale** (se passato e non combacia → rifiuto prima della scrittura).
-- **Output:** report di apply con `recommended_expected_source_hash`, diff, `backup_path`. **Bersaglio reale:** file **`alexa.yaml`**. **Verifica:** `audit_alexa_yaml`. **Recupero:** **nessun rollback di servizio → ripristino manuale dal `.bak`** creato automaticamente. **Irreversibile:** no (recuperabile da `.bak`). **Rifiuti:** `execute` senza `confirm`; hash non corrispondente; percorso fuori da `<config>`.
+- **Controlli.** Rivedi le differenze e `recommended_expected_source_hash` nell'anteprima. Un'impronta errata produce HTTP 400 via REST. Dopo l'esecuzione verifica con `audit_alexa_yaml`. Per ripristinare `alexa.yaml` copia manualmente il backup indicato da `backup_path`.
 ```yaml
-# Anteprima (sicura):
-service: alexa_surface_manager.render_alexa_yaml
-# --- ESECUZIONE REALE (scrive alexa.yaml; crea .bak). Recupero: ripristino .bak ---
+# Anteprima del piano selezionato
+service: alexa_surface_manager.apply_alexa_yaml_plan
+data:
+  execute: false
+# --- ESECUZIONE REALE (scrive alexa.yaml) ---
 # service: alexa_surface_manager.apply_alexa_yaml_plan
 # data:
 #   execute: true
@@ -417,11 +419,13 @@ data:
 - **Scopo:** applica le regole di esclusione approvate scrivendo `ignore.yaml`. **Quando:** dopo revisione e anteprima. **Pannello:** Applica (solo anteprima).
 - **Classe:** **MUT** · **Esterno:** nessuno · **Locale:** **scrittura file protetto** (`ignore.yaml`) + report.
 - **Campi:** `execute` (default `false`), `confirm` (default `false`); **`expected_source_hash` (opzionale, accettato)**; opzionali `report_path`, `ignore_path`. **Gate reale:** **execute + confirm** (+ hash opzionale) · **confirm:** **sì** · **hash:** **opzionale**.
-- **Output:** report di apply con hash consigliato e `backup_path`. **Bersaglio reale:** file **`ignore.yaml`**. **Verifica:** `validate_policy`. **Recupero:** **nessun rollback di servizio → ripristino manuale dal `.bak`.** **Irreversibile:** no (recuperabile da `.bak`). **Rifiuti:** `execute` senza `confirm`; hash non corrispondente; percorso non consentito.
+- **Controlli.** Rivedi `recommended_expected_source_hash` nell'anteprima. Un'impronta errata produce HTTP 400 via REST. Dopo l'esecuzione verifica con `validate_policy`. Se hai sovrascritto `ignore.yaml`, ripristinalo manualmente dalla copia indicata in `backup_path`.
 ```yaml
-# Anteprima (sicura):
-service: alexa_surface_manager.render_policy
-# --- ESECUZIONE REALE (scrive ignore.yaml; crea .bak). Recupero: ripristino .bak ---
+# Anteprima del piano selezionato
+service: alexa_surface_manager.apply_policy
+data:
+  execute: false
+# --- ESECUZIONE REALE (scrive ignore.yaml) ---
 # service: alexa_surface_manager.apply_policy
 # data:
 #   execute: true
@@ -449,11 +453,11 @@ service: alexa_surface_manager.render_semantic_policy
 - **Scopo:** applica le regole dei dispositivi composti scrivendo `semantic_devices.yaml`. **Quando:** dopo revisione. **Pannello:** Compatibilità Alexa (solo anteprima).
 - **Classe:** **MUT** · **Esterno:** nessuno · **Locale:** **scrittura file protetto** (`semantic_devices.yaml`) + report.
 - **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali `report_path`, `semantic_policy_path` (default: `semantic_devices.yaml` nella cartella dati configurata dell'integrazione, come per la validazione). **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** **NO (non accettato).**
-- **Output:** report di apply con `backup_path`. **Bersaglio reale:** file **`semantic_devices.yaml`**. **Verifica:** `validate_semantic_policy`. **Recupero:** **nessun rollback di servizio → ripristino manuale dal `.bak`.** **Irreversibile:** no (recuperabile da `.bak`). **Rifiuti:** `execute` senza `confirm`; percorso non consentito. **Nota:** a differenza degli altri due writer, **non** accetta `expected_source_hash`.
+- **Controlli.** `apply_semantic_policy` non accetta `expected_source_hash`. Dopo l'esecuzione verifica con `validate_semantic_policy`. Se hai sovrascritto `semantic_devices.yaml`, ripristinalo manualmente dalla copia indicata in `backup_path`.
 ```yaml
 # Anteprima (sicura):
 service: alexa_surface_manager.render_semantic_policy
-# --- ESECUZIONE REALE (scrive semantic_devices.yaml; crea .bak; NIENTE hash) ---
+# --- ESECUZIONE REALE (scrive semantic_devices.yaml senza controllo hash) ---
 # service: alexa_surface_manager.apply_semantic_policy
 # data:
 #   execute: true
@@ -593,25 +597,24 @@ data:
 ### `build_repair_plan` — Piano di riparazione
 - **Scopo:** analizza i problemi rilevati e propone interventi, senza applicarli. **Quando:** dopo un audit con rilievi. **Pannello:** Applica (anteprima).
 - **Classe:** PX · **Esterno:** Alexa lettura · **Locale:** artefatto staging. **Campi opzionali:** `domains`, `manufacturer` (default `Home Assistant`), `include_snapshot` (default `true`). **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
-- **Output:** piano con azioni sicure/da verificare/bloccate. **Bersaglio:** nessuno. **Verifica:** leggi il piano. **Recupero:** non necessario. **Irreversibile:** no.
+- **Piano dedicato.** Il campo facoltativo `physical_changes` accetta da una a dieci richieste esplicite. Il piano risultante scade dopo 15 minuti. Rivedi tutte le operazioni prima di approvarlo.
 ```yaml
 service: alexa_surface_manager.build_repair_plan
 ```
 
 ### `apply_repair_plan` — Applica piano di riparazione
 - **Scopo:** esegue le modifiche già esaminate e confermate. **Quando:** dopo aver rivisto il piano. **Pannello:** Applica (solo anteprima).
-- **Classe:** **MUT** · **Esterno:** **Alexa mutazione** (rinomina/appartenenza; eliminazioni se `allow_delete`) (+ eventuale area HA) · **Locale:** scrittura report.
-- **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali `plan_path`, `report_path`, `sections`, `max_actions` (default 50), **`allow_delete` (default `false`)**. **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** no.
-- **Output:** report di apply con `rollback_action` per azione. **Bersaglio reale:** **Alexa** (rinomina/gruppi; delete solo se `allow_delete`). **Verifica:** `audit_alexa_to_ha`/`list_rooms`. **Recupero:** **`rollback_apply_report`** per le azioni reversibili; le eventuali eliminazioni **no**. **Irreversibile:** solo le eliminazioni (se abilitate). **Rifiuti:** `execute` senza `confirm`; delete saltati se `allow_delete=false`.
+- **Classe:** **MUT** · **Esterno:** Alexa o Home Assistant · **Locale:** report ed eventuali modifiche alla configurazione.
+- **Piani ordinari.** Scegli il report con `plan_path` o `report_path`. Sono facoltativi `sections`, `max_actions` (default 50), `allow_delete` (default `false`) ed `expected_source_hash`. Per eseguire servono `execute: true` e `confirm: true`.
+- **Correzioni fisiche.** Indica solo `sections: [physical_changes]` anche in anteprima. Il limite `max_actions` deve coprire tutto il piano. Per eseguire, oltre a `execute` e `confirm`, **è obbligatorio** `expected_source_hash` con lo SHA-256 del piano approvato. Un'impronta errata produce HTTP 400 via REST per entrambi i tipi di piano.
+- **Verifica e recupero.** Controlla con `audit_alexa_to_ha` e `list_rooms`. Usa `rollback_apply_report` per le sole operazioni reversibili. Le eliminazioni richiedono `allow_delete: true` e sono irreversibili.
 ```yaml
-# Anteprima (sicura):
-service: alexa_surface_manager.build_repair_plan
-# --- ESECUZIONE REALE (muta Alexa). Le eliminazioni richiedono allow_delete: true ---
-# service: alexa_surface_manager.apply_repair_plan
-# data:
-#   execute: true
-#   confirm: true
-#   allow_delete: false
+# Anteprima di un piano dedicato già generato
+service: alexa_surface_manager.apply_repair_plan
+data:
+  plan_path: piano_esempio.json
+  sections: [physical_changes]
+  execute: false
 ```
 
 ### `build_autofix_plan` — Piano correzioni automatiche
@@ -645,17 +648,15 @@ Nel pannello apri **Storico** e scegli un report eseguito di `apply_repair_plan`
 - **Scopo:** annulla un'applicazione precedente ripristinando le azioni reversibili. **Quando:** dopo un apply con esito inatteso. **Pannello:** Storico — **forzato a prova a vuoto** (esecuzione live solo via chiamata diretta).
 - **Classe:** **MUT** · **Esterno:** **Alexa/HA mutazione (azioni inverse)** · **Locale:** scrittura report.
 - **Campi:** `execute` (default `false`); opzionali `plan_path`, `report_path`, `sections`, `max_actions` (default 50). **`confirm` NON è presente** né in schema né nell'handler. **Default/dry-run:** senza `execute` è prova. **Gate reale:** **solo `execute`** · **confirm:** **no (assente)** · **hash:** no.
-- **Output:** report di rollback. **Bersaglio reale:** **Alexa/HA** (rinomina/appartenenza/area inverse). **Verifica:** l'audit della superficie ripristinata. **Recupero:** n/a (è esso stesso il ripristino). **Irreversibile:** **non ricrea eliminazioni** (`delete_rollback_not_supported`). **Rifiuti/limiti:** replica **solo** le azioni con stato `EXECUTED`+ok della sorgente; le altre sono saltate. **Nota:** dal pannello è forzato dry-run; per eseguirlo davvero serve una **chiamata di servizio diretta**.
+- **Area di un'entità.** Passa in `report_path` il report di esecuzione di `apply_ha_area_suggestions`. Verifica nell'anteprima l'entità e l'area precedente, anche se ereditata dal dispositivo. Approva il ripristino prima di eseguire il servizio. ASM salta la riga se l'assegnazione è cambiata e verifica l'esito dopo la scrittura.
+- **Limiti.** Il servizio considera solo le operazioni riuscite (`EXECUTED` con `ok: true`) con un'azione inversa supportata. Non ricrea dispositivi o gruppi eliminati.
 ```yaml
-# Anteprima (sicura):
+# Anteprima del ripristino di un'area
 service: alexa_surface_manager.rollback_apply_report
 data:
-  report_path: report_example.json
-# --- ESECUZIONE REALE (ri-muta Alexa/HA con azioni inverse; NON ricrea eliminazioni) ---
-# service: alexa_surface_manager.rollback_apply_report
-# data:
-#   report_path: report_example.json
-#   execute: true
+  report_path: apply_ha_area_suggestions_esempio.json
+  sections: [ha_area_suggestions]
+  execute: false
 ```
 
 ### `rename_endpoint` — Rinomina dispositivo Alexa
@@ -787,11 +788,11 @@ data:
 | `control_master_light` | **HA** (coppia relè/lampadina dichiarata) | sì | sì | **sì** | assente | no | non applicabile | comando inverso esplicito | no |
 | `start_discovery` | Alexa (Amazon) | sì | sì | **sì** | — | no | no | **no** | **sì** (Amazon) |
 | `sync_rooms_from_ha_areas` | Alexa (appartenenza ADD/REMOVE) | sì | sì | **sì** | — | no | no | ri-sync manuale (non verificato auto) | no |
-| `apply_ha_area_suggestions` | **HA** (area entità) | sì | sì | **sì** | — | no | no | azione inversa | no |
-| `apply_alexa_yaml_plan` | file `alexa.yaml` | sì | sì | **sì** | — | **opzionale** | **sì `.bak`** | no servizio (ripristino `.bak`) | no |
-| `apply_policy` | file `ignore.yaml` | sì | sì | **sì** | — | **opzionale** | **sì `.bak`** | no servizio (ripristino `.bak`) | no |
-| `apply_semantic_policy` | file `semantic_devices.yaml` | sì | sì | **sì** | — | **no** | **sì `.bak`** | no servizio (ripristino `.bak`) | no |
-| `apply_repair_plan` | Alexa (rename/gruppi; delete se `allow_delete`) | sì | sì | **sì** | — | no | no | `rollback_apply_report` (reversibili) | solo delete |
+| `apply_ha_area_suggestions` | **HA** (area entità) | sì | sì | **sì** | — | no | no | `rollback_apply_report` | no |
+| `apply_alexa_yaml_plan` | file `alexa.yaml` | sì | sì | **sì** | — | **opzionale** | se esiste | manuale dal backup | no |
+| `apply_policy` | file `ignore.yaml` | sì | sì | **sì** | — | **opzionale** | se esiste | manuale dal backup | no |
+| `apply_semantic_policy` | file `semantic_devices.yaml` | sì | sì | **sì** | — | **no** | se esiste | manuale dal backup | no |
+| `apply_repair_plan` | Alexa o HA | sì | sì | **sì** | — | vedi nota | secondo l'azione | solo azioni reversibili | eliminazioni |
 | `apply_autofix_plan` | Alexa (rename/gruppi; delete gruppi se `allow_delete_groups`) | sì | sì | **sì** | — | no | no | `rollback_apply_report` (reversibili) | solo delete |
 | `rollback_apply_report` | Alexa/HA (azioni inverse) | sì | sì | **no** | forzato dry-run | no | no | n/a (è il ripristino) | non ricrea delete |
 | `rename_endpoint` | Alexa (nome) | sì | sì | **no** | `EXECUTE` | no | no | azione inversa | no |
@@ -802,7 +803,11 @@ data:
 | `delete_endpoint` | Alexa (richiede il nome attuale esatto per eliminare il dispositivo) | sì | sì | **sì** | — | no | no | **no** | **sì (da ASM)** |
 | `prune_reports` | file di report | sì | sì | **sì** | — | no | no | **no** | **sì** |
 
-**Fatti chiave (non generalizzare):** solo `apply_policy` e `apply_alexa_yaml_plan` accettano `expected_source_hash` (opzionale); `apply_semantic_policy` **non** ha hash; i tre scrittori di file protetti creano `.bak` ma **non** hanno rollback di servizio; rinomina e appartenenza diretta richiedono **solo `execute`**; `delete_endpoint`/`delete_group` richiedono `execute+confirm` e sono **irreversibili da ASM**; `prune_reports` è **irreversibile**; `start_discovery` è lato Amazon e **non annullabile**; `rollback_apply_report` richiede **solo `execute`** (schema/handler), è **forzato dry-run nel pannello** (esecuzione live solo via chiamata diretta) e replica **solo azioni `EXECUTED`+ok reversibili**; `sync_rooms_from_ha_areas` muta **solo appartenenza Alexa ADD/REMOVE** (ri-sync manuale conservativo — consumo automatico da rollback non verificato); `apply_ha_area_suggestions` muta **le aree di Home Assistant**, non Alexa. **Nessun confirm, hash, backup o rollback è universale.**
+**Nota sull'impronta.** `expected_source_hash` è facoltativo per `apply_policy`, `apply_alexa_yaml_plan` e i piani ordinari di `apply_repair_plan`. Per le correzioni fisiche specifica `sections: [physical_changes]` anche in anteprima. L'esecuzione richiede l'impronta. Un'impronta errata produce HTTP 400 via REST.
+
+**File protetti.** `apply_semantic_policy` non accetta l'impronta. I tre servizi che scrivono file protetti salvano una copia univoca dei byte originali prima di sovrascrivere il file. Per il ripristino manuale usa `backup_path`.
+
+**Aree e stanze.** `rollback_apply_report` può ripristinare l'area di un'entità dal report eseguito di `apply_ha_area_suggestions`. Verifica e approva prima l'anteprima. Per eseguire usa una chiamata diretta con `execute: true`, senza `confirm`. La sincronizzazione delle stanze modifica le appartenenze Alexa e richiede un recupero manuale.
 
 ---
 

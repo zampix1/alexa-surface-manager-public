@@ -6,7 +6,7 @@ caller owns the explicit execute/confirm gate and persistence of every result.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime
 from enum import Enum
@@ -85,15 +85,20 @@ def _entries(registry: Any, name: str) -> dict[str, Any]:
     if isinstance(entries, Mapping):
         return dict(entries)
     method = {"areas": "async_list_areas", "floors": "async_list_floors"}.get(name)
-    if method and callable(getattr(registry, method, None)):
-        result = {}
-        for entry in getattr(registry, method)():
-            identity = _field(entry, "floor_id") if name == "floors" else _field(entry, "id")
-            if not identity or identity in result:
-                raise _PhysicalActionError("Invalid registry identities")
-            result[str(identity)] = entry
-        return result
-    raise _PhysicalActionError("Registry is unavailable")
+    if name == "devices" and isinstance(entries, Collection) and not isinstance(entries, (str, bytes)):
+        # Recent Core exposes a view of entries. Dictionary lookups on it are deprecated.
+        rows = entries
+    elif method and callable(getattr(registry, method, None)):
+        rows = getattr(registry, method)()
+    else:
+        raise _PhysicalActionError("Registry is unavailable")
+    result = {}
+    for entry in rows:
+        identity = _field(entry, "floor_id" if name == "floors" else "id")
+        if not isinstance(identity, str) or not identity or identity in result:
+            raise _PhysicalActionError("Invalid registry identities")
+        result[identity] = entry
+    return result
 
 
 def _state(registries: dict[str, Any]) -> dict[str, dict[str, Any]]:

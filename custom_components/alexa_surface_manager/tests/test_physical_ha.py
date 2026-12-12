@@ -108,6 +108,26 @@ class PhysicalHaTest(unittest.TestCase):
         for name in ("_entity_registry", "_device_registry", "_area_registry", "_floor_registry"):
             self.assertEqual(getattr(hass, name).calls, [])
 
+    def test_floor_creation_with_iterable_device_registry(self):
+        hass = self.fixture()
+        registry = hass._device_registry
+        devices = registry.devices
+        registry.devices = devices.values()
+        action = self.build_floor(hass)
+        self.assertEqual(physical._entries(registry, "devices"), devices)
+        self.assertTrue(physical.apply_ha_action(hass, action, execute=True)["postconditions_verified"])
+        self.assertEqual(physical._entries(registry, "devices"), devices)
+        self.assertEqual(registry.calls, [])
+
+    def test_iterable_device_view_rejects_missing_or_duplicate_ids(self):
+        for rows in ([{}], [{"id": "same"}, {"id": "same"}], ["key"], [dict(id=1)]):
+            with self.subTest(rows=rows):
+                hass = self.fixture()
+                hass._device_registry.devices = rows
+                with self.assertRaisesRegex(physical._PhysicalActionError, "Invalid registry identities"):
+                    self.build_floor(hass)
+                self.assert_no_writes(hass)
+
     def test_device_preview_no_writes_and_sibling_overrides_are_preserved(self):
         hass = self.fixture()
         action = self.build_device(hass)

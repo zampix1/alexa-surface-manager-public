@@ -27,8 +27,8 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14B run on Windows with Python 3.13 passed 918 tests with 8 skips
-(864 integration cases and 62 repository cases). Seven require non-distributed
+The phase 14C run on Windows with Python 3.13 passed 929 tests with 8 skips
+(874 integration cases and 63 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -101,10 +101,43 @@ The test instance still lacks the default inputs for 13 optional steps.
 The second analysis completed 22 steps without errors. Explicit fixtures
 exercised the other paths. No cloud writes or physical tests were performed.
 
+## Phase 14C · Writes and recovery
+
+The [service matrix](MATRICE_SERVIZI_14A_IT.md#fase-14c) includes a repeat
+of all 60 calls after the last registry fix. Checked the 51 installed files,
+252 fields, permission denials, invalid fields, 59 report digests and
+controller event. The standard test account was disabled again.
+
+- ASM-022. REST and panel requests returned HTTP 400 for bad source hashes
+  on 20, 38 and 58 and unsupported exclusions on 48. Both ordinary and
+  physical repair plans were checked. The three readers parse the same
+  bytes they hash.
+- ASM-023. Changed three existing synthetic files through 16, 20 and 58.
+  Verified the preview, missing confirmation, approved result, repeat with
+  no change and manual recovery of each exact CRLF original. Pruned one
+  disposable report with 07 and retained the newest.
+- ASM-024. Applied an entity area with 50. Verified through the registry,
+  restored it with 41 and rejected replay. Both the explicit override
+  and inherited device state matter when validating the inverse operation.
+- ASM-025. A real plan failed on the iterable device view in Core 2026.12.2.
+  After the fix, 37 and 38 created a test floor and assigned one temporary
+  area. A fresh plan skipped the existing assignment. Removed the temporary
+  area and floor using HA registries and compared the full lists.
+- On the authenticated test instance the panel API issued four distinct
+  preview tokens for synthetic proposals against the current catalog. Each
+  report matched its revision and one target. A changed plan returned 409.
+  Verified that the original output directory was restored in memory and on
+  disk. No live Alexa writes were requested.
+- In an isolated process running the installed code with a fake cloud
+  transport, verified all four queued changes, six rejected replays,
+  changed proposal and target, and two reverse renames via 41. The
+  real queue action reports and the reversible repair report have
+  different formats. Keep these tests separate.
+
 ## Before distribution
 
 1. Test the positive execution path for approved queue operations in a
-   dedicated account. Only rejection paths were exercised on the live account.
+   dedicated account. The connected account was used only for reads and previews.
    Simulations include expired tickets and changed cloud IDs.
 2. Test generated light templates with the required scripts or compatible
    Matter hardware. Verify recovery from power loss and state readback.

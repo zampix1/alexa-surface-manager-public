@@ -11,7 +11,7 @@ registry access, exceptions — is identical to the original nested handlers.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -65,11 +65,13 @@ def _area_registry_entries(registry: Any, collection: str) -> list[Any]:
     items = getattr(registry, collection, None)
     # HA entity containers are mappings; device/child collections can already
     # be ValuesView instances. Both must be inspected before a device write.
+    if isinstance(items, Mapping):
+        return list(items.values())
+    if isinstance(items, Collection) and not isinstance(items, (str, bytes)):
+        return list(items)
     values = getattr(items, "values", None)
     if callable(values):
         return list(values())
-    if isinstance(items, Collection) and not isinstance(items, (str, bytes)):
-        return list(items)
     return []
 
 

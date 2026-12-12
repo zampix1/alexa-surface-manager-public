@@ -58,20 +58,33 @@ def _config_child_path(config_path: Path, raw_path: Any, *, default_name: str, l
     return candidate
 
 
-def _source_report_fingerprint(path: Path, call: ServiceCall) -> dict[str, str]:
+def _source_report_fingerprint(path: Path, call: ServiceCall, *, content: bytes | None = None) -> dict[str, str]:
     """Fingerprint the source report and enforce an optional caller pin.
 
     Returns ``{"path": ..., "sha256": ...}`` for the apply report's audit trail.
     When the caller passes ``expected_source_hash``, a mismatch raises
-    ``HomeAssistantError`` *before* any mutation, so an apply cannot silently run
+    ``ServiceValidationError`` *before* any mutation, so an apply cannot silently run
     against a different (e.g. newer, unapproved) report than the one reviewed.
     Runs in an executor context; the file read stays off the event loop.
     """
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256(path.read_bytes() if content is None else content).hexdigest()
     expected = call.data.get("expected_source_hash")
     if expected and str(expected).strip().lower() != digest:
-        raise HomeAssistantError(
-            f"Source report hash mismatch for {path.name}: the selected report does "
-            "not match expected_source_hash; refusing to apply an unapproved report."
+        raise ServiceValidationError(
+            "The selected report does not match expected_source_hash. "
+            "Review a new preview and use the SHA-256 of the approved source report."
         )
     return {"path": str(path), "sha256": digest}
+
+
+def _read_apply_source(path: Path, call: ServiceCall) -> tuple[dict[str, Any], dict[str, str]]:
+    """Parse exactly the bytes checked against the caller's optional pin."""
+    content = path.read_bytes()
+    source = _source_report_fingerprint(path, call, content=content)
+    try:
+        report = json.loads(content.decode("utf-8"))
+    except ValueError:
+        raise ServiceValidationError("Select a valid JSON source report.") from None
+    if not isinstance(report, dict):
+        raise ServiceValidationError("Select a JSON source report containing an object.")
+    return report, source

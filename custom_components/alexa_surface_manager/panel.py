@@ -565,6 +565,12 @@ def _clean_action(service: str, data: dict[str, Any], *, execute: bool = False) 
         cleaned["verified_matter"] = data["verified_matter"]
     if "state_report_path" in data and service == SERVICE_BUILD_NATIVE_DISPATCH_DRY_RUN:
         cleaned["state_report_path"] = data["state_report_path"]
+    if "expected_source_hash" in data and service in (
+        SERVICE_APPLY_ALEXA_YAML_PLAN, SERVICE_APPLY_REPAIR_PLAN, SERVICE_APPLY_POLICY,
+    ):
+        if not isinstance(data["expected_source_hash"], str):
+            raise ValueError("expected_source_hash must be a string")
+        cleaned["expected_source_hash"] = data["expected_source_hash"]
     if execute and service in PANEL_EXECUTE_SERVICES:
         cleaned["execute"] = True
     elif service in FORCE_DRY_RUN_SERVICES:
