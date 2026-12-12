@@ -1,8 +1,10 @@
-# Collaudo dei 60 servizi su Home Assistant · Fase 14A
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A e 14B
 
-**12 dicembre 2026 · Candidato `0.1.0-beta.1` · Codice `caf3278`.**
+**12 dicembre 2026 · Candidato `0.1.0-beta.1` · Risultati della fase 14B.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
 autenticata. Tutti i 51 file installati corrispondevano al pacchetto controllato.
+La tabella riporta il nuovo collaudo. Il [confronto con la 14A](#rilievi)
+riassume i sei casi riprodotti su `caf3278` e verificati dopo la correzione.
 
 **60 servizi chiamati singolarmente.** 59 hanno prodotto un report JSON
 distinto, verificato tramite evento, lettura del file e impronta SHA-256.
@@ -20,17 +22,20 @@ Le [prove sui pulsanti](MATRICE_COMANDI_IT.md) hanno un perimetro separato.
 | 1 senza destinazioni valide | 48 non ha trovato corrispondenze nei registri locali. |
 | 1 bloccato dai prerequisiti | 59 richiede una luce Matter registrata anche per l'anteprima. |
 
-**Prima di applicare un piano** verifica che le voci corrispondano alla tua
-selezione. Nelle chiamate dirette una selezione di regole vuota può includere
-tutte le proposte. Il laboratorio non replica i dispositivi della casa.
-Non usare un piano di questa istanza per ripulire un account condiviso.
+**Prima di applicare un piano** rigenera i report creati con la versione
+precedente e verifica l'anteprima. In 13 e 57 è obbligatorio selezionare
+almeno una proposta. In 20 `actions` è invece un filtro facoltativo.
+Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
+non replica i dispositivi della casa. Non usare un suo piano per ripulire
+un account condiviso.
 
 ## Come leggere la matrice
 
 - La numerazione segue [services.yaml](../custom_components/alexa_surface_manager/services.yaml).
   I numeri nella colonna dello scenario rimandano alle righe che forniscono gli input.
-  La colonna dei campi elenca le 252 occorrenze nei moduli HA. Il test copre
-  gli scenari indicati, senza esaurire ogni valore o combinazione.
+  La colonna dei campi elenca le 252 occorrenze nei moduli HA. I nomi e
+  l'obbligatorietà coincidono con i moduli caricati. Il test copre gli
+  scenari indicati, senza esaurire ogni valore o combinazione.
 - HTTP indica la risposta alla prova principale da amministratore. Conta
   l'esito del report o dell'evento, anche quando HA risponde 200. Un piano
   con zero candidati lascia da verificare il ramo con dati utilizzabili.
@@ -58,8 +63,8 @@ Non usare un piano di questa istanza per ripulire un account condiviso.
 | 01 | `refresh_inventory` | `output_dir` | AMP autenticato, due letture distinte | 200 | Lettura | Catalogo completo, nessuna pagina residua. Confronto in 04. |
 | 02 | `check_alexa_session` | `output_dir` | Sessione AMP disponibile | 200 | Lettura | Amazon ha risposto 200, stato `ok` e zero errori. |
 | 03 | `start_discovery` | `skill_id`, `skill_stage`, `request_id`, `pams_partner_id`, `execute`, `confirm`, `output_dir` | Skill fittizia, stage LIVE | 200 | Anteprima | `DRY_RUN` senza errori. Senza Skill ID, `BLOCKED` per `missing_skill_id`. Nessuna ricerca inviata. |
-| 04 | `diff_inventory` | `before_path`, `after_path`, `output_dir` | Due percorsi da 01 | 200 | Rilievo | Identità, nomi e appartenenze stabili. Variazioni di alimentazione conteggiate come modifiche ai gruppi. ASM-018. |
-| 05 | `build_post_discovery_drift` | `output_dir` | Report 03 e 04 | 200 | Rilievo | `not_applicable` dopo l'anteprima. Una variazione di solo stato su dati sintetici genera un avviso. ASM-018. |
+| 04 | `diff_inventory` | `before_path`, `after_path`, `output_dir` | Due percorsi da 01 | 200 | Confronto | Identità, nomi e appartenenze stabili. Variazioni di alimentazione separate in `group_state_changes`. Nessuna modifica strutturale. ASM-018. |
+| 05 | `build_post_discovery_drift` | `output_dir` | Report 03 e 04 | 200 | Analisi | `not_applicable` dopo la sola anteprima. Con ricerca simulata, nessun avviso per il solo stato e un avviso per un sottogruppo sostituito. ASM-018. |
 | 06 | `export_report` | `report_path`, `report_prefix`, `format`, `sections`, `output_dir` | JSON con una sezione e una riga di prova | 200 | Esportazione | Riaperti Markdown e CSV, entrambi contengono il valore atteso. |
 | 07 | `prune_reports` | `execute`, `confirm`, `keep_latest`, `keep_days`, `prefixes`, `output_dir` | Due file di prova, prefisso dedicato e un file da tenere | 200 | Anteprima | Un candidato, un file conservato, zero cancellazioni. Impronte invariate. |
 
@@ -70,9 +75,9 @@ Non usare un piano di questa istanza per ripulire un account condiviso.
 | 08 | `audit_alexa_yaml` | `yaml_path`, `output_dir` | YAML con un master virtuale e un riferimento obsoleto | 200 | Analisi | Due righe, un'entità assente da HA e due assenti dal catalogo. |
 | 09 | `build_alexa_yaml_plan` | `report_path`, `output_dir` | Audit 08 | 200 | Piano | Tre azioni da rivedere, nessuna promossa automaticamente. |
 | 10 | `build_yaml_editor` | `report_path`, `plan_report_path`, `output_dir` | Audit 08 e piano 09 | 200 | Analisi | Distingue una voce da modificare e un'entità mancante. |
-| 11 | `build_yaml_cleanup_plan` | `report_path`, `output_dir` | Piano 09, poi prova errata con 08 | 200 | Rilievo | Due azioni da rivedere. Passando l'audit al posto del piano restituisce zero senza segnalare l'errore. ASM-021. |
+| 11 | `build_yaml_cleanup_plan` | `report_path`, `output_dir` | Piano 09, poi prova errata con 08 | 200 | Piano | Due azioni da rivedere. Con l'audit al posto del piano restituisce 400 senza creare un report. ASM-021. |
 | 12 | `build_semantic_yaml_plan` | `report_path`, `output_dir` | Modello 25 | 200 | Piano | Due azioni classificate come sicure sul modello sintetico. |
-| 13 | `build_approved_yaml_plan` | `report_path`, `actions`, `approval_note`, `output_dir` | Piano 12 e una selezione esplicita | 200 | Rilievo | Un'azione selezionata. Accetta anche una voce estranea alla fonte. Senza `actions` restituisce 400. ASM-017 e ASM-020. |
+| 13 | `build_approved_yaml_plan` | `report_path`, `actions`, `approval_note`, `output_dir` | Piano 12 e una selezione esplicita | 200 | Piano | Una proposta completa approvata. `actions` obbligatorio. Azioni assenti, estranee, alterate o duplicate fanno rifiutare l'intera richiesta. ASM-017 e ASM-020. |
 | 14 | `render_alexa_yaml` | `report_path`, `output_dir` | Audit 08 | 200 | Anteprima file | Una voce generata e una bloccata. File di origine intatto. |
 | 15 | `render_semantic_policy` | `report_path`, `output_dir` | Modello 25 | 200 | Anteprima file | Una voce generata, zero blocchi o avvisi. |
 | 16 | `apply_semantic_policy` | `report_path`, `semantic_policy_path`, `execute`, `confirm`, `output_dir` | Risultato 15 e file semantico di prova | 200 | Anteprima | Una differenza, zero modifiche applicate. Impronta invariata. |
@@ -131,7 +136,7 @@ Non usare un piano di questa istanza per ripulire un account condiviso.
 | 44 | `delete_group` | `group_name`, `group_id`, `expected_current_name`, `execute`, `confirm`, `output_dir` | Gruppo esistente con membri | 200 | Protezione | `SKIPPED` con `group_not_empty`. Gruppo conservato. Ramo con gruppo vuoto non provato. |
 | 45 | `add_endpoint_to_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Dispositivo e gruppo di cui non è membro | 200 | Anteprima | Un'aggiunta simulata, appartenenze invariate. |
 | 46 | `remove_endpoint_from_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Appartenenza riscontrata nel catalogo | 200 | Anteprima | Una rimozione simulata, appartenenze invariate. |
-| 47 | `delete_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `expected_current_name`, `execute`, `confirm`, `allow_multiple`, `output_dir` | Dispositivo univoco con e senza nome atteso | 200 | Anteprima | Una riga `DRY_RUN` in entrambi i casi. Il modulo impone il nome anche per simulare. ASM-020. |
+| 47 | `delete_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `expected_current_name`, `execute`, `confirm`, `allow_multiple`, `output_dir` | Dispositivo univoco con e senza nome atteso | 200 | Anteprima | Una riga `DRY_RUN` in entrambi i casi. Nome atteso facoltativo in anteprima e obbligatorio per eseguire. ASM-020. |
 | 48 | `sync_rooms_from_ha_areas` | `domains`, `manufacturer`, `remove_wrong_groups`, `execute`, `confirm`, `max_actions`, `output_dir` | Registri locali senza corrispondenze, rimozioni disabilitate | 200 | Nessun candidato | Righe con `entity_not_found`, zero operazioni. Percorso di esclusione esplicito rifiutato. |
 | 49 | `suggest_ha_areas_from_alexa` | `domains`, `manufacturer`, `output_dir` | Inventario e registri locali | 200 | Nessun candidato | Valutazione eseguita, righe saltate. Nessuna assegnazione utilizzabile in questa installazione. |
 | 50 | `apply_ha_area_suggestions` | `report_path`, `actions`, `max_actions`, `execute`, `confirm`, `output_dir` | Report 49, poi proposta di prova su diagnostica HA e area esistente | 200 | Anteprima | Prima zero proposte, poi una valida con precondizioni verificate. Nessun cambio di area. |
@@ -146,63 +151,44 @@ Non usare un piano di questa istanza per ripulire un account condiviso.
 | 54 | `validate_policy` | `ignore_path`, `output_dir` | File di esclusioni sintetico con lista vuota | 200 | Validazione | Nessun errore, valore sconosciuto o obsoleto. |
 | 55 | `build_policy_editor` | `ignore_path`, `triage_report_path`, `include_suggestions`, `output_dir` | Report 53 e regole 54 | 200 | Analisi | Separa le proposte dalle regole già presenti. Nessun errore di lettura. |
 | 56 | `render_policy` | `ignore_path`, `triage_report_path`, `include_suggestions`, `output_dir` | Report 53 e file di regole | 200 | Anteprima file | Genera il contenuto proposto senza duplicati o errori. File invariato. |
-| 57 | `build_approved_policy_plan` | `ignore_path`, `report_path`, `entries`, `approval_note`, `output_dir` | Editor 55, poi due proposte sintetiche | 200 | Rilievo | Una scelta esplicita produce una voce. Con una lista vuota o omessa il piano le include entrambe. ASM-016. |
+| 57 | `build_approved_policy_plan` | `ignore_path`, `report_path`, `entries`, `approval_note`, `output_dir` | Editor 55, poi due proposte sintetiche | 200 | Piano | Una scelta esplicita produce una voce. `entries` obbligatorio. Lista vuota, assente, duplicata o con voci estranee respinta con 400. ASM-016. |
 | 58 | `apply_policy` | `report_path`, `expected_source_hash`, `ignore_path`, `execute`, `confirm`, `output_dir` | Piano 57 con una voce, impronta e file isolato | 200 | Anteprima | Una differenza, zero scritture sulla policy. Impronta errata respinta. |
 
 ## Controller e nomi
 
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
-| 59 | `control_master_light` | `master_entity`, `power_entity`, `feature_entity`, `operation`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `execute`, `confirm` | Tre stati virtuali, prima senza policy e poi con abbinamento valido | 500 | Bloccato | Evento `failed`. Prima `FileNotFoundError`, poi `feature_must_be_registered_matter_light`. Nessun nodo Matter. ASM-019. |
+| 59 | `control_master_light` | `master_entity`, `power_entity`, `feature_entity`, `operation`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `execute`, `confirm` | Tre stati virtuali, prima senza policy e poi con abbinamento valido | 400 | Blocco previsto | Evento `failed` con istruzioni specifiche per `semantic_policy_missing` e `feature_must_be_registered_matter_light`. Nessun nodo Matter. ASM-019. |
 | 60 | `build_rename_advisor` | `manufacturer`, `include_external`, `output_dir` | Due letture, con e senza dispositivi esterni | 200 | Nessun candidato | Nessuna rinomina proposta in entrambi i casi. Manca una prova positiva su un nome problematico. |
 
 ## Rilievi
 
-Questi casi sono riproducibili nel candidato esaminato. Le correzioni indicate
-sono proposte per il ciclo successivo. I numeri identificano i casi nel registro
-di verifica. I casi 016 e 017 riguardano il comportamento delle chiamate dirette
-da amministratore. La verifica non dimostra un aggiramento della coda del pannello.
+Le sei correzioni sono state provate sulla seconda istanza. Per i casi di
+approvazione, una singola voce non valida blocca l'intero insieme. I test
+hanno controllato anche che i rifiuti lasciassero invariati i file.
 
-### Scelta e approvazione
+| Caso | In 14A | Dopo l'aggiornamento alla 14B |
+|---|---|---|
+| **ASM-016 · Regole** (57–58) | Con due suggerimenti, la lista vuota o omessa li includeva entrambi. | Una voce esplicita produce una sola voce e una differenza in anteprima. Con lista vuota, assente, duplicata, estranea o mista il servizio restituisce 400. |
+| **ASM-017 · Esposizione YAML** (13 e 20) | Una richiesta estranea alla fonte veniva approvata. Il successivo controllo dell'impronta consentiva di simularla. | Il servizio e tutti i parametri devono corrispondere a una sola proposta. Il servizio rifiuta con 400 azioni estranee, modificate, duplicate o miste. Anche 20 rifiuta la selezione estranea. Un'azione valida genera una sola modifica prevista e zero applicate. |
+| **ASM-018 · Confronto** (04–05) | Un cambio di alimentazione poteva generare un avviso dopo la ricerca. | Le due letture del catalogo hanno mostrato solo variazioni di stato. Con dati sintetici, il solo stato e il riordino dei figli danno `drift_total=0`. La sostituzione di un figlio a numero invariato dà `warning` e `drift_total=1`. |
+| **ASM-019 · Luce composta** (59) | HTTP 500 con `FileNotFoundError` se mancava la policy. | HTTP 400 con indicazione del file mancante. Dopo aver fornito la policy, 400 con istruzioni sulla luce Matter necessaria. Messaggi verificati sia nella risposta sia nell'evento. |
+| **ASM-020 · Moduli** (13, 47, 57) | `actions` appariva facoltativo e il nome atteso era obbligatorio anche in anteprima. | I moduli richiedono `actions` e `entries` per le due approvazioni. Le due anteprime di cancellazione con e senza nome atteso sono riuscite. L'esecuzione richiede ancora nome attuale e conferma. |
+| **ASM-021 · Pulizia** (11) | Passando l'audit 08 si otteneva 200 con zero proposte. | L'audit produce 400. Il piano 09 produce due proposte, anche nell'API del pannello. Un test locale conferma che un piano valido senza azioni continua a essere accettato. |
 
-- **ASM-016 · Una selezione vuota può approvare tutto (57).** Con due voci
-  `suggested` nell'editor, sia `entries=[]` sia l'omissione del campo
-  generano un piano con due voci. Passando una sola proposta si ottiene
-  una voce. La generazione del piano scrive il report locale. Per la prossima
-  revisione richiedere una selezione esplicita e riservare «tutte» a una
-  scelta separata. Provare anche un editor privo di suggerimenti.
-- **ASM-017 · Azione estranea alla fonte (13 e 20).** Con un piano semantico
-  valido, una richiesta di esclusione per un identificativo sintetico
-  assente dalla fonte entra fra le azioni sicure. Con l'impronta corretta
-  del piano risultante, 20 prevede una modifica. L'impronta garantisce
-  l'integrità del file selezionato. Resta da controllare la corrispondenza
-  di operazione, destinatario e parametri con la proposta originale prima
-  di accettare la selezione. Verificare anche la provenienza delle regole in 57.
+### Pannello e servizi diretti
 
-### Interpretazione dei risultati
+Nell'API del pannello, tre richieste valide (11, 13 e 57) hanno restituito
+200 con il nome del report e la sua revisione. Per ogni risposta sono stati
+verificati file, impronta e numero di voci. Con una fonte errata o una
+selezione estranea, le stesse operazioni hanno restituito 400. I due tentativi
+di approvare selezioni vuote sono stati respinti dal pannello con 409 prima
+di chiamare il servizio. I test sui pulsanti restano separati.
 
-- **ASM-018 · Falso avviso dopo la ricerca (04 e 05).** Le due letture reali
-  differivano solo per alimentazione, conteggi acceso/spento e ordine dei
-  sottogruppi. Normalizzando l'ordine e ignorando i valori di alimentazione
-  la struttura coincide. In una prova separata con due report sintetici,
-  una ricerca simulata come riuscita seguita da un solo cambio di `devices_on`
-  ha dato `warning` e `drift_total=1`. Separare le variazioni di stato da
-  modifiche persistenti a nomi, struttura e appartenenze.
-- **ASM-019 · Prerequisiti del controller (59).** Il file mancante e la
-  luce non registrata in Matter producono entrambi HTTP 500. Il primo
-  evento espone solo il tipo dell'eccezione. Restituire un messaggio
-  che indichi quale configurazione manca senza mostrare percorsi privati.
-  Conservare il controllo Matter e provare il percorso positivo su hardware.
-- **ASM-020 · Obbligatorietà nei moduli (13 e 47).** In 13 il modulo
-  non segnala `actions` come obbligatorio. Il servizio rifiuta il campo
-  omesso e accetta una lista vuota con zero azioni. In 47 il modulo impone
-  `expected_current_name` anche in anteprima. Il servizio lo richiede
-  per l'esecuzione. Allineare il primo campo e chiarire il requisito
-  condizionale del secondo mantenendo la protezione sulle cancellazioni.
-- **ASM-021 · Piano di pulizia apparentemente vuoto (11).** Lo stesso
-  riferimento obsoleto dà due proposte usando il piano 09 e zero usando
-  per errore l'audit 08. La seconda richiesta riceve 200 senza avviso.
-  Verificare il tipo di report prima di presentare un risultato vuoto.
+Per i report precedenti, 05 esclude un cambio di solo stato quando i dettagli
+del vecchio confronto consentono di riconoscerlo. Lo stesso esempio che in
+14A generava un avviso ora restituisce `ok`. Se mancano i dettagli, ripetere
+04 e 05. Gli storici esistenti non vengono riscritti.
 
 ## Ripetizione e limiti
 

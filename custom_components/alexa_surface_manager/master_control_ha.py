@@ -18,9 +18,31 @@ from homeassistant.exceptions import HomeAssistantError
 from .const import DOMAIN
 from .master_control import MasterController, MasterControlError
 from .policy_paths import resolve_policy_path
+from .report_helpers import ServiceValidationError
 from .semantic_model import semantic_models_from_policy_payload
 
 EVENT_MASTER_CONTROL = f"{DOMAIN}_master_control"
+
+# Only fixed guidance for checks made before any command is sent. Never
+# interpolate a private path, entity identifier, YAML fragment or SDK text.
+_SETUP_ERRORS = {
+    "semantic_policy_missing": (
+        "Manca semantic_devices.yaml. Configura l'abbinamento della luce master "
+        "nella cartella dati di Alexa Surface Manager prima di riprovare."
+    ),
+    "semantic_policy_unreadable": "Verifica i permessi di lettura di semantic_devices.yaml.",
+    "invalid_semantic_policy": "Controlla il formato di semantic_devices.yaml e convalida gli abbinamenti.",
+    "missing_or_ambiguous_master_binding": "Definisci un solo abbinamento per la luce master in semantic_devices.yaml.",
+    "master_binding_mismatch": "Verifica che relè e luce corrispondano all'abbinamento in semantic_devices.yaml.",
+    "bound_entity_not_found": "Verifica che luce master, relè e lampadina siano presenti in Home Assistant.",
+    "feature_must_be_registered_matter_light": (
+        "Seleziona una luce registrata con l'integrazione Matter di Home Assistant. "
+        "Questo requisito vale anche per l'anteprima."
+    ),
+    "matter_client_unavailable": "Verifica che l'integrazione Matter e il suo server siano disponibili.",
+}
+
+
 class MasterBoundaryError(ValueError):
     """Fixed, public-safe boundary code; SDK exceptions never use this type."""
 
@@ -96,18 +118,21 @@ class HAMasterPort:
 
     def __init__(self, hass: Any, context: Any, feature_entity: str) -> None:
         from homeassistant.helpers import entity_registry as er
-        from homeassistant.components.matter.helpers import get_device_id, node_from_ha_device_id
-        from matter_server.common.models import EventType
 
         registry = er.async_get(hass)
         entity = registry.async_get(feature_entity)
         if entity is None or entity.platform != "matter" or not entity.config_entry_id or not entity.device_id:
             raise MasterBoundaryError("feature_must_be_registered_matter_light")
+        try:
+            from homeassistant.components.matter.helpers import get_device_id, node_from_ha_device_id
+            from matter_server.common.models import EventType
+        except ImportError:
+            raise MasterBoundaryError("matter_client_unavailable") from None
         entry = hass.config_entries.async_get_entry(entity.config_entry_id)
         runtime = getattr(entry, "runtime_data", None)
         adapter = getattr(runtime, "adapter", None)
         client = getattr(adapter, "matter_client", None)
-        if client is None or client.server_info is None or not callable(getattr(client, "read_attribute", None)):
+        if getattr(client, "server_info", None) is None or not callable(getattr(client, "read_attribute", None)):
             raise MasterBoundaryError("matter_client_unavailable")
         node = node_from_ha_device_id(hass, entity.device_id)
         if node is None or client.get_node(node.node_id) is not node:
@@ -165,7 +190,14 @@ async def _binding_from_policy(hass: Any, data: dict[str, Any]) -> dict[str, Any
         raise MasterBoundaryError("semantic_policy_outside_config")
 
     def read() -> Any:
-        return yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+        try:
+            return yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            raise MasterBoundaryError("semantic_policy_missing") from None
+        except OSError:
+            raise MasterBoundaryError("semantic_policy_unreadable") from None
+        except (UnicodeError, yaml.YAMLError):
+            raise MasterBoundaryError("invalid_semantic_policy") from None
 
     payload = await hass.async_add_executor_job(read)
     return declared_binding(payload, data["master_entity"], data["power_entity"], data["feature_entity"])
@@ -214,5 +246,9 @@ async def handle_control_master_light(hass: Any, call: Any) -> None:
         # SDK errors can include private identifiers: expose only their class.
         if not isinstance(code, str) or not code.replace("_", "").isalnum():
             code = type(exc).__name__
+        if isinstance(exc, MasterBoundaryError) and code in _SETUP_ERRORS:
+            message = _SETUP_ERRORS[code]
+            hass.bus.async_fire(EVENT_MASTER_CONTROL, {**summary, "status": "failed", "error": code, "message": message})
+            raise ServiceValidationError(message) from None
         hass.bus.async_fire(EVENT_MASTER_CONTROL, {**summary, "status": "failed", "error": code})
         raise HomeAssistantError(f"Master light control failed: {code}") from exc

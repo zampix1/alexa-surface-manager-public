@@ -1,8 +1,26 @@
 # Revisione del pannello prima della beta
 
 **Aggiornamento del 12 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–14A includono un collaudo su una seconda istanza
+dati sintetici. Le fasi 11–14B includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14B · Ripetizione dopo le sei correzioni
+
+La [matrice aggiornata](MATRICE_SERVIZI_14A_IT.md#rilievi) riporta i casi
+precedenti e gli esiti ottenuti con la nuova installazione. Le 60 chiamate
+singole sono state ripetute con i controlli di autorizzazione e di schema.
+
+Nel pannello, una selezione vuota per l'approvazione YAML o delle regole
+si ferma prima del servizio (409). Una scelta estranea alla fonte o un audit
+passato alla pulizia al posto del piano produce un errore di validazione
+(400). Le cinque richieste all'API del pannello hanno lasciato invariati i
+report. Le prove locali eseguono il JavaScript della coda su dati sintetici
+e controllano anche le richieste generate per otto sorgenti YAML.
+
+Per ripetere una prova dopo l'aggiornamento, ricrea il piano sorgente,
+seleziona le proposte nello stesso report e controlla la nuova anteprima.
+Le approvazioni precedenti restano archiviate. Per provare l'esecuzione
+sul cloud serve ancora un account dedicato.
 
 ## Fase 14A · Servizi diretti di Home Assistant
 
@@ -13,9 +31,9 @@ estraneo. Tutte le chiamate dell'utente standard sono state respinte.
 Le prove hanno usato le API dei servizi. La verifica dei pulsanti e delle
 conferme del pannello resta descritta nelle sezioni precedenti.
 
-**Da affrontare per primi** sono i casi ASM-016 e ASM-017. Una lista vuota
-può includere tutte le regole proposte. Un'azione estranea al piano YAML
-può arrivare fino all'anteprima. Le due prove si sono fermate prima di
+**Nella versione esaminata in 14A**, una lista vuota poteva includere tutte
+le regole proposte e un'azione estranea al piano YAML poteva arrivare
+fino all'anteprima. Le due prove si sono fermate prima di
 applicare modifiche. Il [registro dei sei rilievi](MATRICE_SERVIZI_14A_IT.md#rilievi)
 include anche i falsi avvisi dopo la ricerca, i prerequisiti Matter, i campi
 obbligatori dei moduli e la verifica della fonte del piano di pulizia.

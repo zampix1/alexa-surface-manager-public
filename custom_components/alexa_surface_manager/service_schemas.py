@@ -147,7 +147,7 @@ BUILD_APPROVED_POLICY_PLAN_SCHEMA = vol.Schema(
                 vol.Optional("plan_path"): cv.string,
                 vol.Optional("report_path"): cv.string,
                 vol.Optional("approval_note", default="panel_selected_policy_entries"): cv.string,
-                vol.Optional("entries", default=[]): vol.All(cv.ensure_list, [dict]),
+                vol.Required("entries"): vol.All(cv.ensure_list, [dict]),
                 vol.Optional(CONF_OUTPUT_DIR): cv.string,
             }
         )

@@ -6,6 +6,38 @@ from collections import defaultdict
 from typing import Any
 
 
+_GROUP_STATE_FIELDS = ("power_state", "devices_on", "devices_off", "devices_unknown")
+
+
+def _group_structure_changes(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    fields = [k for k in ("member_count", "child_group_count") if before.get(k) != after.get(k)]
+    # Older snapshots only recorded the count. Compare identities when both
+    # lists exist, as Alexa can return the same children in a different order.
+    children = "child_group_ids_masked"
+    old, new = before.get(children), after.get(children)
+    if isinstance(old, list) and isinstance(new, list) and sorted(old, key=str) != sorted(new, key=str):
+        fields.append(children)
+    return fields
+
+
+def structural_diff_counts(report: dict[str, Any]) -> dict[str, Any]:
+    """Exclude proven state-only changes from pre-14B reports without rewriting them."""
+    counts = dict(report["counts"]) if isinstance(report.get("counts"), dict) else {}
+    rows = report.get("groups_changed")
+    if not isinstance(rows, list) or not rows or len(rows) != counts.get("groups_changed"):
+        return counts
+    for row in rows:
+        fields = row.get("changed_fields") if isinstance(row, dict) else None
+        if not isinstance(fields, list) or not fields or any(f not in _GROUP_STATE_FIELDS for f in fields):
+            continue
+        # A legacy diff could miss a child substitution at constant count.
+        before, after = row.get("before"), row.get("after")
+        if isinstance(before, dict) and isinstance(after, dict) and _group_structure_changes(before, after):
+            continue
+        counts["groups_changed"] -= 1
+    return counts
+
+
 def _entity_key(row: dict[str, Any]) -> str:
     return str(
         row.get("entity_id")
@@ -57,18 +89,23 @@ def diff_inventory_reports(before: dict[str, Any], after: dict[str, Any]) -> dic
 
     group_renamed = []
     group_changed = []
+    group_state_changes = []
     for key in sorted(group_keys_before & group_keys_after):
         before_row = before_groups[key]
         after_row = after_groups[key]
         if before_row.get("name") != after_row.get("name"):
             group_renamed.append({"key": key, "before": before_row, "after": after_row})
-        changed_fields = [
-            field
-            for field in ("member_count", "child_group_count", "power_state", "devices_on", "devices_off", "devices_unknown")
-            if before_row.get(field) != after_row.get(field)
-        ]
+        changed_fields = _group_structure_changes(before_row, after_row)
         if changed_fields:
             group_changed.append({"key": key, "changed_fields": changed_fields, "before": before_row, "after": after_row})
+        state_fields = [f for f in _GROUP_STATE_FIELDS if before_row.get(f) != after_row.get(f)]
+        if state_fields:
+            group_state_changes.append({
+                "key": key,
+                "changed_fields": state_fields,
+                "before": {f: before_row.get(f) for f in state_fields},
+                "after": {f: after_row.get(f) for f in state_fields},
+            })
 
     before_groups_by_endpoint: dict[str, set[str]] = defaultdict(set)
     after_groups_by_endpoint: dict[str, set[str]] = defaultdict(set)
@@ -108,6 +145,8 @@ def diff_inventory_reports(before: dict[str, Any], after: dict[str, Any]) -> dic
         "groups_removed": [before_groups[key] for key in sorted(group_keys_before - group_keys_after)],
         "groups_renamed": group_renamed,
         "groups_changed": group_changed,
+        # Keep telemetry out of counts used for discovery and voice diagnostics.
+        "group_state_changes": group_state_changes,
         "memberships_added": [after_members[key] for key in sorted(member_keys_after - member_keys_before)],
         "memberships_removed": [before_members[key] for key in sorted(member_keys_before - member_keys_after)],
         "endpoint_room_changes": endpoint_room_changes,

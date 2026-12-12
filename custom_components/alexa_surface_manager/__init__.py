@@ -140,6 +140,7 @@ from .yaml_logic import (
     _yaml_string_list,
 )
 from .report_helpers import (
+    ServiceValidationError,
     _config_child_path,
     _latest_report_paths,
     _read_json_path,
@@ -197,6 +198,7 @@ from .service_handlers_yaml import (
     build_yaml_cleanup_plan as _yaml_build_yaml_cleanup_plan,
     build_semantic_yaml_plan as _yaml_build_semantic_yaml_plan,
     build_approved_yaml_plan as _yaml_build_approved_yaml_plan,
+    read_yaml_plan_source,
     render_alexa_yaml as _yaml_render_alexa_yaml,
 )
 from .service_handlers_semantic import (
@@ -233,7 +235,7 @@ from .service_schemas import (
 )
 from .attention_report import build_attention_report as build_attention_report_payload
 from .diagnostic_findings import build_diagnostic_findings
-from .inventory_diff import diff_inventory_reports
+from .inventory_diff import diff_inventory_reports, structural_diff_counts
 from .native_bridge import (
     NATIVE_DIRECTIVES_BY_INTERFACE,
     native_discovery_preview_report as native_discovery_preview_payload,
@@ -249,6 +251,8 @@ from .yaml_plans import (
     build_alexa_yaml_plan_report as build_alexa_yaml_plan_payload,
     build_semantic_yaml_plan_report as build_semantic_yaml_plan_payload,
     build_yaml_cleanup_plan_report as build_yaml_cleanup_plan_payload,
+    yaml_action_blocked,
+    yaml_action_sources,
 )
 
 
@@ -957,38 +961,63 @@ def _policy_editor_report(
     }
 
 
-def _selected_policy_entries(entries: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Normalize explicitly selected ignore-policy suggestions."""
-    if not entries:
-        return [], []
-    if not isinstance(entries, list):
-        return [], [{"status": "invalid_entries_payload", "message": "entries must be a list"}]
+def _policy_entry_identity(entry: Any) -> tuple[str, str] | None:
+    """Resolve a supported key alias without coercing or changing its value."""
+    if not isinstance(entry, dict):
+        return None
+    key = entry.get("key", entry.get("canonical_key"))
+    value = entry.get("value")
+    if not isinstance(key, str) or key not in _POLICY_KEY_META:
+        return None
+    canonical = _POLICY_KEY_META[key][0]
+    if entry.get("canonical_key", canonical) != canonical:
+        return None
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+    return canonical, value
 
-    selected: list[dict[str, Any]] = []
-    warnings: list[dict[str, Any]] = []
-    for index, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            warnings.append({"status": "invalid_entry", "index": index, "message": "entry is not a mapping"})
-            continue
-        key = str(entry.get("canonical_key") or entry.get("key") or "").strip()
-        value = str(entry.get("value") or "").strip()
-        if key not in _POLICY_KEY_META:
-            warnings.append({"status": "unsupported_policy_entry_key", "index": index, "key": key})
-            continue
-        if not value:
-            warnings.append({"status": "blank_policy_entry_value", "index": index, "key": key})
-            continue
-        selected.append(
-            {
-                "key": key,
-                "value": value,
-                "reason": entry.get("reason") or entry.get("review_reason") or "panel_selected_policy_entry",
-                "name": entry.get("source_name") or entry.get("name"),
-                "entity_id": entry.get("source_entity_id") or entry.get("entity_id"),
-                "manufacturer": entry.get("source_manufacturer") or entry.get("manufacturer"),
-            }
+
+def _selected_policy_entries(entries: Any, suggestions: list[Any]) -> list[dict[str, Any]]:
+    """Resolve each selection to a unique editor suggestion before rendering."""
+    if not isinstance(entries, list) or not entries:
+        raise ServiceValidationError("Select at least one suggested policy entry.")
+    metadata = ("section", "match_kind", "source_name", "source_entity_id", "source_manufacturer")
+    allowed = {"key", "canonical_key", "value", "status", "reason", "source_bucket", "approval_context", *metadata}
+    proposals = defaultdict(list)
+    for row in suggestions:
+        identity = _policy_entry_identity(row)
+        if identity:
+            proposals[identity].append(row)
+
+    selected = []
+    seen = set()
+    for index, entry in enumerate(entries, start=1):
+        identity = _policy_entry_identity(entry)
+        if identity is None or identity in seen or len(proposals[identity]) != 1:
+            raise ServiceValidationError(f"Policy selection {index} must match one distinct editor suggestion.")
+        seen.add(identity)
+        source = proposals[identity][0]
+        if (source.get("status") != "suggested" or source.get("blocked") or source.get("blocked_reason")
+                or entry.get("status", "suggested") != "suggested"):
+            raise ServiceValidationError(f"Policy selection {index} is not available for approval.")
+        # The panel adds queue context and converts absent labels to empty strings.
+        # Always copy the approved entry's provenance from the editor.
+        reason = source.get("reason") or "policy_editor_suggestion"
+        changed = any(
+            entry[field] not in (source.get(field), source.get(field) or "")
+            for field in metadata if field in entry
         )
-    return selected, warnings
+        if entry.keys() - allowed or changed or entry.get("reason", reason) != reason:
+            raise ServiceValidationError(f"Policy selection {index} differs from its editor suggestion.")
+        selected.append({
+            "key": identity[0],
+            "value": identity[1],
+            "reason": reason,
+            "name": source.get("source_name"),
+            "entity_id": source.get("source_entity_id"),
+            "manufacturer": source.get("source_manufacturer"),
+        })
+    return selected
 
 
 def _build_approved_policy_plan_report(
@@ -996,24 +1025,26 @@ def _build_approved_policy_plan_report(
     read_errors: list[dict[str, Any]],
     selected_entries: Any,
     *,
-    source_policy_editor_path: str = "",
+    suggestions: list[Any],
+    source_policy_editor_path: str,
     approval_note: str = "panel_selected_policy_entries",
 ) -> dict[str, Any]:
     """Render a policy plan from only the entries explicitly selected by the user."""
-    entries, selection_warnings = _selected_policy_entries(selected_entries)
+    entries = _selected_policy_entries(selected_entries, suggestions)
     report = render_ignore_policy_payload(
         policy,
         suggested_ignore_entries=entries,
         source_triage_path=source_policy_editor_path,
-        source_warnings=selection_warnings,
         read_errors=read_errors,
     )
+    if not report["ok"] or report["counts"]["suggestions"] != len(entries):
+        raise ServiceValidationError("Check the current policy and rebuild the editor before approving changes.")
     report["source_policy_editor_path"] = source_policy_editor_path
     report["approval_note"] = approval_note
-    report["selected_entries_requested"] = len(selected_entries) if isinstance(selected_entries, list) else 0
+    report["selected_entries_requested"] = len(selected_entries)
     report["selected_entries"] = entries
     report["counts"]["selected_entries"] = len(entries)
-    report["counts"]["selection_warnings"] = len(selection_warnings)
+    report["counts"]["selection_warnings"] = 0
     return report
 
 
@@ -1476,6 +1507,48 @@ def _build_yaml_cleanup_plan_report(source_report: dict[str, Any]) -> dict[str, 
     return build_yaml_cleanup_plan_payload(source_report)
 
 
+def _validated_yaml_actions(
+    source_report: dict[str, Any], actions: Any, *, allow_review: bool
+) -> list[dict[str, Any]]:
+    """Resolve the whole selection before producing a report, diff or backup."""
+    if not isinstance(actions, list) or not actions:
+        raise ServiceValidationError("Select at least one YAML action from the source report.")
+
+    def key(action: dict[str, Any]) -> str:
+        # Compare all nested parameters, including their JSON types (True != 1).
+        try:
+            return json.dumps([action.get("service"), action.get("data")], sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError):
+            raise ServiceValidationError("Invalid YAML action parameters.") from None
+
+    proposals = defaultdict(list)
+    for bucket, proposal in yaml_action_sources(source_report):
+        proposals[key(proposal)].append((bucket, proposal))
+
+    selected = []
+    for index, action in enumerate(actions, 1):
+        service = action.get("service") if isinstance(action, dict) else None
+        if not isinstance(service, str) or service not in _APPROVABLE_YAML_ACTION_SERVICES:
+            raise ServiceValidationError(f"YAML selection {index}: unsupported_yaml_action_for_approval")
+        # Consume a unique match once. An ambiguous or mixed batch fails as a unit.
+        matches = proposals.pop(key(action), [])
+        if len(matches) != 1:
+            raise ServiceValidationError(f"YAML selection {index} must match one distinct source action and all its parameters.")
+        bucket, proposal = matches[0]
+        if bucket == "blocked_actions" or yaml_action_blocked(proposal):
+            raise ServiceValidationError(f"YAML selection {index} is blocked in the source report.")
+        if bucket != "safe_actions" and not allow_review:
+            raise ServiceValidationError(f"Approve YAML selection {index} before executing it.")
+        data = proposal.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("entity_id"), str) or not data["entity_id"].strip():
+            raise ServiceValidationError(f"YAML selection {index} has no target entity.")
+        config = data.get("entity_config")
+        if service == "yaml_add_entity_config" and (not isinstance(config, dict) or not config.get("name")):
+            raise ServiceValidationError(f"YAML selection {index} lacks entity configuration metadata.")
+        selected.append({**proposal, "source_bucket": bucket})
+    return selected
+
+
 def _build_approved_yaml_plan_report(
     source_report: dict[str, Any],
     raw_actions: Any,
@@ -1484,28 +1557,11 @@ def _build_approved_yaml_plan_report(
 ) -> dict[str, Any]:
     """Build a persistent YAML plan from explicitly selected yaml_* actions."""
     safe_actions: list[dict[str, Any]] = []
-    blocked_actions: list[dict[str, Any]] = []
     approved_at = datetime.now().isoformat(timespec="seconds")
-    actions = raw_actions if isinstance(raw_actions, list) else []
-
-    for index, action in enumerate(actions):
-        if not isinstance(action, dict):
-            blocked_actions.append(
-                {
-                    "service": "unknown",
-                    "section": "approved_yaml_plan",
-                    "blocked_reason": "selected_action_is_not_a_mapping",
-                    "data": {"index": index},
-                }
-            )
-            continue
-
-        service = str(action.get("service") or "")
-        data = action.get("data") if isinstance(action.get("data"), dict) else {}
-        entity_id = str(data.get("entity_id") or "")
-        entity_config = data.get("entity_config") if isinstance(data.get("entity_config"), dict) else {}
-        normalized = {
-            "service": service,
+    actions = _validated_yaml_actions(source_report, raw_actions, allow_review=True)
+    for action in actions:
+        safe_actions.append({
+            "service": action["service"],
             "section": action.get("section") or "approved_yaml_plan",
             "reason": action.get("reason"),
             "review_reason": action.get("review_reason"),
@@ -1514,25 +1570,8 @@ def _build_approved_yaml_plan_report(
             "approval_note": approval_note,
             "source_bucket": action.get("source_bucket"),
             "source_endpoint": action.get("source_endpoint") if isinstance(action.get("source_endpoint"), dict) else {},
-            "data": data,
-        }
-
-        if service not in _APPROVABLE_YAML_ACTION_SERVICES:
-            blocked_actions.append(
-                {
-                    **normalized,
-                    "blocked_reason": "unsupported_yaml_action_for_approval",
-                }
-            )
-            continue
-        if not entity_id:
-            blocked_actions.append({**normalized, "blocked_reason": "missing_entity_id"})
-            continue
-        if service == "yaml_add_entity_config" and (not entity_config or not entity_config.get("name")):
-            blocked_actions.append({**normalized, "blocked_reason": "missing_entity_config_metadata"})
-            continue
-
-        safe_actions.append(normalized)
+            "data": action["data"],
+        })
 
     return {
         "source_plan_path": source_report.get("path"),
@@ -1541,13 +1580,13 @@ def _build_approved_yaml_plan_report(
         "counts": {
             "safe_actions": len(safe_actions),
             "manual_review_actions": 0,
-            "blocked_actions": len(blocked_actions),
-            "actions": len(safe_actions) + len(blocked_actions),
+            "blocked_actions": 0,
+            "actions": len(safe_actions),
             "selected_actions": len(actions),
         },
         "safe_actions": safe_actions,
         "manual_review_actions": [],
-        "blocked_actions": blocked_actions,
+        "blocked_actions": [],
     }
 
 
@@ -2293,8 +2332,7 @@ def _build_post_discovery_drift_report(
         )
         return {"status": "warning", "counts": counts, "rows": rows}
 
-    diff_counts = diff_report.get("counts") if isinstance(diff_report.get("counts"), dict) else {}
-    drift_total = _inventory_drift_total(diff_counts)
+    drift_total = _inventory_drift_total(structural_diff_counts(diff_report))
     counts["drift_total"] = drift_total
     rows.append(
         {
@@ -3896,6 +3934,7 @@ def _master_feature_wizard_report(semantic_report: dict[str, Any]) -> dict[str, 
 
     return {
         "source_semantic_path": semantic_report.get("path"),
+        "source_yaml_path": semantic_report.get("yaml_path"),
         "counts": {
             "devices": len(rows),
             "ok": status_counts["ok"],
@@ -5193,10 +5232,15 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     )
                 plan_path = max(candidates, key=lambda path: path.stat().st_mtime)
             source_report = _source_report_fingerprint(plan_path, call)
-            plan_report = _read_json_path(plan_path)
-            raw_selected_actions = call.data.get("actions") or []
-            selected_actions = _selected_yaml_actions(raw_selected_actions)
-            use_selected_actions = bool(raw_selected_actions)
+            plan_report = read_yaml_plan_source(plan_path)
+            raw_selected_actions = call.data.get("actions", [])
+            selected_actions = []
+            if raw_selected_actions != []:
+                selected_actions = _selected_yaml_actions(
+                    _validated_yaml_actions(plan_report, raw_selected_actions, allow_review=not execute)
+                )
+            elif plan_report.get("safe_actions") != []:
+                _validated_yaml_actions(plan_report, plan_report.get("safe_actions"), allow_review=False)
             raw_yaml_path = call.data.get("yaml_path") or plan_report.get("source_yaml_path") or plan_report.get("yaml_path") or "alexa.yaml"
             yaml_path = _config_child_path(config_path, raw_yaml_path, default_name="alexa.yaml", label="Alexa YAML")
             original_text = yaml_path.read_text(encoding="utf-8")
@@ -5204,7 +5248,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 original_text,
                 plan_report,
                 max_actions=max_actions,
-                selected_actions=selected_actions if use_selected_actions else None,
+                selected_actions=selected_actions if raw_selected_actions != [] else None,
             )
             changed = updated_text != original_text
             diff = list(

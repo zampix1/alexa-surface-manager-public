@@ -1,4 +1,4 @@
-"""Keep the phase 14A service matrix aligned with the public service catalog."""
+"""Keep the service matrix and its 14B retest aligned with the public catalog."""
 
 import re
 import unittest
@@ -36,5 +36,5 @@ class ServiceMatrix14ATest(unittest.TestCase):
                 self.assertCountEqual(
                     cells[2].split(", "), [f"`{field}`" for field in spec["fields"]]
                 )
-                expected_http = "500" if service == "control_master_light" else "200"
+                expected_http = "400" if service == "control_master_light" else "200"
                 self.assertEqual(cells[4], expected_http)

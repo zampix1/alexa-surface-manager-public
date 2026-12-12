@@ -70,6 +70,69 @@ class InventoryDiffTest(unittest.TestCase):
         self.assertEqual(room_changes["sha1:endpoint-faretti"]["before_groups"], ["Salotto"])
         self.assertEqual(room_changes["sha1:endpoint-faretti"]["after_groups"], ["Cucina"])
 
+    def test_group_telemetry_and_child_order_do_not_change_structure(self) -> None:
+        before = {
+            "group_id_masked": "parent",
+            "child_group_ids_masked": ["a", "b"],
+            "power_state": "OFF",
+            "devices_on": 0,
+            "devices_off": 2,
+            "devices_unknown": 0,
+        }
+        after = {
+            **before,
+            "child_group_ids_masked": ["b", "a"],
+            "power_state": "ON",
+            "devices_on": 1,
+            "devices_off": 0,
+            "devices_unknown": 1,
+        }
+        diff = diff_inventory_reports({"groups": [before]}, {"groups": [after]})
+        self.assertFalse(any(diff["counts"].values()))
+        self.assertEqual(diff["groups_changed"], [])
+        (change,) = diff["group_state_changes"]
+        self.assertEqual(change["key"], "parent")
+        self.assertCountEqual(change["changed_fields"], ["power_state", "devices_on", "devices_off", "devices_unknown"])
+        self.assertEqual(change["before"]["devices_on"], 0)
+        self.assertEqual(change["after"]["devices_on"], 1)
+
+    def test_group_structure_and_telemetry_are_reported_separately(self) -> None:
+        before = {"name": "Parent", "child_group_count": 2, "child_group_ids_masked": ["a", "b"], "devices_on": 0}
+        for field, value in (("child_group_ids_masked", ["a", "c"]), ("member_count", 1), ("child_group_count", 3)):
+            with self.subTest(field=field):
+                after = {**before, field: value, "devices_on": 1}
+                diff = diff_inventory_reports({"groups": [before]}, {"groups": [after]})
+                self.assertEqual(diff["counts"]["groups_changed"], 1)
+                self.assertEqual(diff["groups_changed"][0]["changed_fields"], [field])
+                self.assertEqual(diff["group_state_changes"][0]["changed_fields"], ["devices_on"])
+                self.assertEqual(inventory_diff.structural_diff_counts(diff)["groups_changed"], 1)
+
+    def test_legacy_diff_excludes_only_demonstrable_power_changes(self) -> None:
+        report = {
+            "counts": {"groups_changed": 4, "memberships_added": 2},
+            "groups_changed": [
+                {"changed_fields": ["devices_off", "power_state"]},
+                {"changed_fields": ["member_count", "devices_on"]},
+                {"changed_fields": ["unknown_field"]},
+                {
+                    "changed_fields": ["devices_on"],
+                    "before": {"child_group_ids_masked": ["a"]},
+                    "after": {"child_group_ids_masked": ["b"]},
+                },
+            ],
+        }
+        counts = inventory_diff.structural_diff_counts(report)
+        self.assertEqual(counts, {"groups_changed": 3, "memberships_added": 2})
+        self.assertEqual(report["counts"]["groups_changed"], 4)
+
+    def test_legacy_diff_keeps_counts_for_inconclusive_details(self) -> None:
+        counts = {"groups_changed": 1}
+        for rows in (None, [], [{}], [None], [{"changed_fields": []}], [{"changed_fields": "power_state"}],
+                     [{"changed_fields": ["devices_on"]}, {"changed_fields": ["devices_off"]}]):
+            with self.subTest(rows=rows):
+                report = {"counts": counts, "groups_changed": rows}
+                self.assertEqual(inventory_diff.structural_diff_counts(report), counts)
+
 
 if __name__ == "__main__":
     unittest.main()

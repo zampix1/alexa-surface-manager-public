@@ -3,8 +3,10 @@
 import copy
 import importlib
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -171,6 +173,47 @@ class MasterControlHandlerTest(unittest.IsolatedAsyncioTestCase):
                 "operation": "turn_on", "execute": True, "confirm": True, **changes}
         hass = NS(data={}, bus=NS(async_fire=Mock()), states=NS(get=lambda entity: NS(state="on")))
         return hass, NS(data=data, context="fixture-context")
+
+    async def test_policy_setup_errors_are_actionable_and_do_not_leak_file_contents(self):
+        hass, call = self.make(execute=False, confirm=False)
+        with tempfile.TemporaryDirectory() as root, patch.object(bridge, "HAMasterPort") as port:
+            hass.config = NS(config_dir=root)
+            hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
+            directory = Path(root) / "private_test_directory"
+            directory.mkdir()
+            hass.data[fa.DOMAIN] = {"output_dir": directory.name}
+            target = directory / "semantic_devices.yaml"
+            for content, code in (
+                (None, "semantic_policy_missing"),
+                (b"secret_example: [", "invalid_semantic_policy"),
+                (b"\xff", "invalid_semantic_policy"),
+            ):
+                if content is not None:
+                    target.write_bytes(content)
+                with self.subTest(code=code), self.assertRaises(bridge.ServiceValidationError) as caught:
+                    await bridge.handle_control_master_light(hass, call)
+                event = hass.bus.async_fire.call_args.args[1]
+                self.assertEqual(event["status"], "failed")
+                self.assertFalse(event["execute"])
+                self.assertEqual(event["error"], code)
+                self.assertIn("semantic_devices.yaml", event["message"])
+                self.assertEqual(event["message"], str(caught.exception))
+                self.assertNotIn(directory.name, str(event))
+                self.assertNotIn("secret_example", str(event))
+            port.assert_not_called()
+
+    async def test_non_matter_target_is_rejected_with_guidance_before_control(self):
+        er = importlib.import_module("homeassistant.helpers.entity_registry")
+        for execute in (True, False):
+            hass, call = self.make(execute=execute)
+            with self.subTest(execute=execute), patch.object(
+                bridge, "_binding_from_policy", new=AsyncMock(return_value={"supported_features": []})
+            ), patch.object(er, "async_get", return_value=NS(async_get=lambda _: None)), \
+                    patch.object(bridge, "MasterController") as controller:
+                with self.assertRaisesRegex(bridge.ServiceValidationError, "Matter"):
+                    await bridge.handle_control_master_light(hass, call)
+                self.assertEqual(hass.bus.async_fire.call_args.args[1]["error"], "feature_must_be_registered_matter_light")
+                controller.assert_not_called()
 
     async def test_missing_confirmation_is_rejected_before_resolving_or_writing(self):
         hass, call = self.make(confirm=False)

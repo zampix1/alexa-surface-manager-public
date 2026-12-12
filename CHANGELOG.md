@@ -52,6 +52,23 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14B service fixes
+
+- ASM-016 and ASM-017 require explicit, nonempty selections for policy and
+  YAML approvals. Each selection must match its source. A single foreign,
+  altered, ambiguous or blocked item rejects the batch. Review saved direct
+  callers and regenerate old approval plans before applying them.
+- ASM-018 separates group power and device counts from structural changes.
+  Swapping a child group is detected even if the group count stays the same.
+- ASM-019 reports missing light configuration and unregistered Matter lights
+  as actionable validation errors before sending a command.
+- ASM-020 aligns the HA form requirements for YAML actions, policy entries
+  and deletion previews. Execution still requires the current name.
+- ASM-021 rejects incompatible input to the YAML cleanup planner. A valid
+  plan with no actions remains a valid result.
+- Updated the [test matrix](docs/MATRICE_SERVIZI_14A_IT.md) and Italian
+  reference after testing the new package on a separate Home Assistant instance.
+
 ### Phase 14A service review
 
 - Documented direct calls to all 60 registered services, including rejection
@@ -60,8 +77,8 @@ has been published.
 - Updated the Italian service reference and its PDF with explicit policy
   selection and YAML review guidance. Added a test matching matrix rows and
   form fields to the service catalog.
-- Tracked six findings for follow-up. Runtime code and the installable
-  package are unchanged. Cloud writes and physical control remain unverified.
+- Recorded six findings for phase 14B. Cloud writes and physical control
+  remain unverified.
 
 ### Before testing
 

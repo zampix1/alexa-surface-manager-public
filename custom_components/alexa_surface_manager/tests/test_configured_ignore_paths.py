@@ -63,12 +63,14 @@ class ConfiguredIgnorePathsTest(unittest.TestCase):
         existing = self.policy(config_dir, "legacy_data/ignore.yaml", "Existing Device")
         wrong_default = self.policy(config_dir, f"{fa.DEFAULT_OUTPUT_DIR}/ignore.yaml", "Other Device")
         snapshots = {path: path.read_bytes() for path in (existing, wrong_default)}
+        entries = [{"key": "homeless_names", "value": "Another Device"}]
+        triage = config_dir / "triage.json"
+        triage.write_text(json.dumps({"suggested_ignore_entries": entries}), encoding="utf-8")
         calls = (
             (fa.SERVICE_VALIDATE_POLICY, {}),
-            (fa.SERVICE_BUILD_POLICY_EDITOR, {"include_suggestions": False}),
+            (fa.SERVICE_BUILD_POLICY_EDITOR, {"triage_report_path": str(triage)}),
             (fa.SERVICE_RENDER_POLICY, {"include_suggestions": False}),
-            (fa.SERVICE_BUILD_APPROVED_POLICY_PLAN,
-             {"entries": [{"key": "homeless_names", "value": "Another Device"}]}),
+            (fa.SERVICE_BUILD_APPROVED_POLICY_PLAN, {"entries": entries}),
         )
         for service, data in calls:
             with self.subTest(service=service):
@@ -77,6 +79,10 @@ class ConfiguredIgnorePathsTest(unittest.TestCase):
                 self.assertEqual(Path(report["policy"]["path"]), existing)
                 self.assertTrue(report["policy"]["exists"])
                 self.assertEqual(output_dir, "staging/reports")
+                if service == fa.SERVICE_BUILD_POLICY_EDITOR:
+                    editor = config_dir / output_dir / f"{service}_sample.json"
+                    editor.parent.mkdir(parents=True)
+                    editor.write_text(json.dumps(report), encoding="utf-8")
         validation = client.reports[fa.SERVICE_VALIDATE_POLICY][0]
         self.assertEqual(validation["stale_entries"][0]["value"], "Existing Device")
         for path, original in snapshots.items():
@@ -161,7 +167,8 @@ class ConfiguredIgnorePathsTest(unittest.TestCase):
                 self.assertNotIn("default", field)
                 self.assertIn("configured data directory", field["description"])
                 self.assertIn("output_dir affects reports only", field["description"])
-                self.assertNotIn("ignore_path", hass.services.schemas[service]({}))
+                required = {"entries": []} if service == fa.SERVICE_BUILD_APPROVED_POLICY_PLAN else {}
+                self.assertNotIn("ignore_path", hass.services.schemas[service](required))
 
     def test_apply_writes_configured_policy_and_redirects_reports_only(self):
         hass, client, config_dir, handlers = self.make_handlers("legacy_data")

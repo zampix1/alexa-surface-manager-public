@@ -3,7 +3,7 @@
 Module-level handlers extracted from ``_async_register_services``. Init-local
 dependencies are injected via ``PolicyHandlerContext`` and bound at
 registration with ``functools.partial``; this module never imports
-``__init__``. Behavior is identical to the original nested handlers.
+``__init__``.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 
 from .policy_render import render_ignore_policy_report as render_ignore_policy_payload
-from .report_helpers import _latest_report_paths, _read_json_path
+from .report_helpers import ServiceValidationError, _latest_report_paths, _read_json_path
 from .const import (
     CONF_IGNORE_PATH,
     DOMAIN,
@@ -194,34 +194,49 @@ async def render_policy(hass: HomeAssistant, ctx: PolicyHandlerContext, call: Se
 
 
 async def build_approved_policy_plan(hass: HomeAssistant, ctx: PolicyHandlerContext, call: ServiceCall) -> None:
+    entries = call.data.get("entries")
+    if not isinstance(entries, list) or not entries:
+        raise ServiceValidationError("Select at least one suggested policy entry.")
     client = ctx.get_client(hass)
     config_path = client.config_path.resolve()
 
     def read_policy_and_selected_entries() -> dict[str, Any]:
+        try:
+            editor_path = ctx.report_path_from_call(client, call, SERVICE_BUILD_POLICY_EDITOR)
+            # Automatic lookup may return a symlink. Apply the same containment
+            # check as for an explicit source before reading the file.
+            editor_path = ctx.report_path_from_raw(client, editor_path)
+            if call.data.get("plan_path") and call.data.get("report_path"):
+                if editor_path != ctx.report_path_from_raw(client, call.data["report_path"]):
+                    raise ValueError("conflicting policy editor paths")
+            editor = _read_json_path(editor_path)
+        except (HomeAssistantError, OSError, ValueError) as err:
+            raise ServiceValidationError("Select a readable policy editor report.") from err
+        if (
+            not isinstance(editor, dict)
+            or not isinstance(editor.get("suggested_entries"), list)
+            or editor.get("errors") or editor.get("error")
+            or editor.get("ok") is False or editor.get("complete") is False
+            or str(editor.get("status") or "").lower() not in ("", "ok", "success", "ready", "complete")
+        ):
+            raise ServiceValidationError("The policy editor report is invalid. Rebuild it before selecting entries.")
         policy, read_errors = ctx.read_ignore_policy_for_validation(
             config_path,
             call.data.get(CONF_IGNORE_PATH),
         )
-        entries: Any = call.data.get("entries") or []
-        source_policy_editor_path = ""
-        should_read_editor = bool(call.data.get("report_path") or call.data.get("plan_path") or not entries)
-        if should_read_editor:
-            editor_path = ctx.report_path_from_call(client, call, SERVICE_BUILD_POLICY_EDITOR)
-            source_policy_editor_path = str(editor_path)
-            editor_report = _read_json_path(editor_path)
-            if not entries:
-                entries = [
-                    row
-                    for row in editor_report.get("suggested_entries") or []
-                    if isinstance(row, dict) and row.get("status") == "suggested"
-                ]
+        source_policy = editor.get("policy", {})
+        if not isinstance(source_policy, dict) or any(
+            source_policy[key] != policy.get(key) for key in ("path", "exists") if key in source_policy
+        ):
+            raise ServiceValidationError("Rebuild the editor for the selected policy file.")
         return {
             "generated_at": datetime.now().isoformat(timespec="seconds"),
             **ctx.build_approved_policy_plan_report(
                 policy,
                 read_errors,
                 entries,
-                source_policy_editor_path=source_policy_editor_path,
+                suggestions=editor["suggested_entries"],
+                source_policy_editor_path=str(editor_path),
                 approval_note=str(call.data.get("approval_note") or "panel_selected_policy_entries"),
             ),
         }

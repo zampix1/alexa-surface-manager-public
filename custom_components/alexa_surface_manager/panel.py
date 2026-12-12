@@ -18,6 +18,7 @@ from homeassistant.exceptions import Unauthorized
 from .client import stable_mask, validate_entity_id_selector, validate_selector_text
 from .panel_evidence import PanelRejected, capture_panel_report, revision
 from .policy_render import POLICY_KEY_META
+from .report_helpers import ServiceValidationError
 from .const import (
     DATA_CLIENT,
     DATA_PANEL_REGISTERED,
@@ -159,7 +160,7 @@ PANEL_REPORTS = {
         "excluded_included_entities",
         "rows",
     ),
-    SERVICE_BUILD_YAML_EDITOR: ("rows", "action_rows"),
+    SERVICE_BUILD_YAML_EDITOR: ("rows", "action_rows", "source_plan_path"),
     SERVICE_BUILD_ALEXA_YAML_PLAN: ("safe_actions", "manual_review_actions", "blocked_actions"),
     SERVICE_BUILD_YAML_CLEANUP_PLAN: ("safe_actions", "manual_review_actions", "blocked_actions"),
     SERVICE_BUILD_SEMANTIC_YAML_PLAN: ("safe_actions", "manual_review_actions", "blocked_actions"),
@@ -719,6 +720,10 @@ def _validate_plan_input(service: str, data: dict[str, Any]) -> None:
             ids.append(entity)
         if len(set(ids)) != 3:
             raise PanelRejected("light_plan_distinct_entities_required")
+    elif service == SERVICE_BUILD_APPROVED_YAML_PLAN:
+        actions = data.get("actions")
+        if not isinstance(actions, list) or not actions or any(not isinstance(row, dict) for row in actions):
+            raise PanelRejected("yaml_selection_required")
     elif service == SERVICE_BUILD_APPROVED_POLICY_PLAN:
         entries = data.get("entries")
         if not isinstance(entries, list) or not entries:
@@ -822,6 +827,8 @@ class AlexaSurfaceManagerPanelActionView(HomeAssistantView):
             result = await _dispatch_panel(hass, request, payload, service, data, execute_requested)
         except PanelRejected as err:
             return self.json({"ok": False, "error": str(err)}, status_code=409)
+        except ServiceValidationError as err:
+            return self.json({"ok": False, "error": str(err)}, status_code=400)
         return self.json(result)
 
 

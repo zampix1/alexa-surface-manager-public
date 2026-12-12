@@ -14,6 +14,15 @@ from typing import Any
 from homeassistant.core import ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 
+try:
+    from homeassistant.exceptions import ServiceValidationError as _HAValidationError
+except ImportError:  # Older cores and lightweight test doubles.
+    _HAValidationError = HomeAssistantError
+
+
+class ServiceValidationError(_HAValidationError):
+    """ASM input rejection with a fixed, public-safe message for the panel."""
+
 
 def _read_json_path(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))

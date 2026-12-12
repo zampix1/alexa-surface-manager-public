@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable
 
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -17,7 +18,8 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .report_helpers import _config_child_path, _latest_report_paths, _read_json_path
+from .report_helpers import ServiceValidationError, _config_child_path, _latest_report_paths, _read_json_path
+from .yaml_plans import is_alexa_yaml_plan
 from .const import (
     DOMAIN,
     EVENT_REPORT,
@@ -133,13 +135,26 @@ async def build_yaml_editor(hass: HomeAssistant, ctx: YamlHandlerContext, call: 
     hass.bus.async_fire(EVENT_REPORT, {"service": SERVICE_BUILD_YAML_EDITOR, "path": path, "counts": report["counts"]})
 
 
+def read_yaml_plan_source(path: Path, *, cleanup: bool = False) -> dict[str, Any]:
+    """Validate the producer's content even when the path was selected by recency."""
+    expected = SERVICE_BUILD_ALEXA_YAML_PLAN if cleanup else "YAML proposal"
+    invalid = f"Expected a {expected} JSON report under the configuration directory"
+    try:
+        report = _read_json_path(path)
+    except (OSError, ValueError):
+        raise ServiceValidationError(invalid) from None
+    if not isinstance(report, dict) or (cleanup and not is_alexa_yaml_plan(report)):
+        raise ServiceValidationError(invalid)
+    report["path"] = str(path)
+    return report
+
+
 async def build_yaml_cleanup_plan(hass: HomeAssistant, ctx: YamlHandlerContext, call: ServiceCall) -> None:
     client = ctx.get_client(hass)
     source_path = ctx.report_path_from_call(client, call, SERVICE_BUILD_ALEXA_YAML_PLAN)
 
     def read_source_and_build() -> dict[str, Any]:
-        source_report = _read_json_path(source_path)
-        source_report["path"] = str(source_path)
+        source_report = read_yaml_plan_source(source_path, cleanup=True)
         return {
             "generated_at": datetime.now().isoformat(timespec="seconds"),
             **ctx.build_yaml_cleanup_plan_report(source_report),
@@ -175,8 +190,7 @@ async def build_approved_yaml_plan(hass: HomeAssistant, ctx: YamlHandlerContext,
     source_path = ctx.report_path_from_call(client, call, SERVICE_BUILD_SEMANTIC_YAML_PLAN)
 
     def read_source_and_build() -> dict[str, Any]:
-        source_report = _read_json_path(source_path)
-        source_report["path"] = str(source_path)
+        source_report = read_yaml_plan_source(source_path)
         return {
             "generated_at": datetime.now().isoformat(timespec="seconds"),
             **ctx.build_approved_yaml_plan_report(

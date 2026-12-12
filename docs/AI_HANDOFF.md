@@ -27,8 +27,8 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14A run on Windows with Python 3.13 passed 898 tests with 8 skips
-(844 integration cases and 62 repository cases). Seven require non-distributed
+The phase 14B run on Windows with Python 3.13 passed 918 tests with 8 skips
+(864 integration cases and 62 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -77,11 +77,29 @@ directives reached the simulation. No cloud changes or physical actions were
 requested. The catalog structure, original report hashes and installed files
 were unchanged. Temporary files, states and the binding were removed.
 
-Start follow-up work with ASM-016 and ASM-017. Require explicit selections
-and verify them against the source before preparing an approved plan.
-Recheck existing panel and direct callers before changing behavior. ASM-018
-through ASM-021 cover state-only inventory drift, controller diagnostics,
-form requirements and cleanup input validation. All six remain open.
+## Phase 14B · Fixes and installed regression tests
+
+Rebuilt the candidate and upgraded the same test instance. Verified all 51
+files, the 19 diagnostic entity IDs, the 60 services and the required flags
+for all 252 form fields. Repeated the 60 calls and rejected both unexpected
+fields and non-admin requests. The [matrix](MATRICE_SERVIZI_14A_IT.md#rilievi)
+records the six fixes and how to reproduce them.
+
+- ASM-016/017. The approval services require nonempty, explicit selections
+  from the named source. Partial matches, duplicates and mixed batches fail
+  as a unit. Regenerate plans created before this change. The optional
+  filter on `apply_alexa_yaml_plan` still defaults to the plan's safe actions.
+- ASM-018. Power-only changes, including in detailed legacy diffs, produce
+  no structural drift. Replacing a child at constant count still raises it.
+- ASM-019/020. The light controller returned HTTP 400 with a specific
+  message for missing policy and for a non-Matter entity. Positive hardware
+  checks remain open. Form requirements agree with registered schemas.
+- ASM-021. The cleanup planner rejected the audit and accepted its derived
+  plan. An empty plan with a valid structure has a separate local test.
+
+The test instance still lacks the default inputs for 13 optional steps.
+The second analysis completed 22 steps without errors. Explicit fixtures
+exercised the other paths. No cloud writes or physical tests were performed.
 
 ## Before distribution
 

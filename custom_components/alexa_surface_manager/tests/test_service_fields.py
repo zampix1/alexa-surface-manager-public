@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import AsyncMock
 
+import voluptuous as vol
 import yaml
 
 from test_c3_confirm_gating import FakeCall, _make, fa
@@ -47,6 +48,10 @@ class ServiceFieldsTest(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("ignore_path", fields)
                     fields.add("ignore_path")
                 self.assertEqual(fields, {str(key) for key in self.schemas[name].schema})
+                self.assertEqual(
+                    {field for field, info in metadata["fields"].items() if info.get("required")},
+                    {str(key) for key in self.schemas[name].schema if isinstance(key, vol.Required)},
+                )
 
     async def test_sync_must_not_silently_disregard_an_explicit_policy(self):
         service = fa.SERVICE_SYNC_ROOMS_FROM_HA_AREAS

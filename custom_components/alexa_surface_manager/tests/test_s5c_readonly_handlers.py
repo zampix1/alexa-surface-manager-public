@@ -102,6 +102,19 @@ class S5CHandlerTest(unittest.TestCase):
         self.assertEqual(client.deleted_endpoints, [])
         self.assertEqual(client.membership_calls, [])
 
+    def test_post_discovery_legacy_power_change_does_not_hide_other_drift(self) -> None:
+        discovery = {"status": "EXECUTED", "execute": True, "ok": True}
+        path = Path(__file__)
+        for added, status in ((0, "ok"), (1, "warning")):
+            with self.subTest(added=added):
+                diff = {
+                    "counts": {"groups_changed": 1, "endpoints_added": added},
+                    "groups_changed": [{"changed_fields": ["devices_on"]}],
+                }
+                result = fa._build_post_discovery_drift_report(path, discovery, path, diff)
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["counts"]["drift_total"], added)
+
     def test_voice_ready_output_no_mutation(self) -> None:
         hass, _c, _cfg, keep = _make()
         client = WrClient(hass)

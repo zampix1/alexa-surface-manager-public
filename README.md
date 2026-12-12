@@ -15,12 +15,14 @@ the inventory only. Reconciliation proposals could affect the shared account.
 Changes require a fresh proposal and a matching preview. Tests cover blocked
 previews and previously saved queues. See the [panel review](docs/VERIFICA_PANNELLO_IT.md).
 
-**Review direct service calls carefully.** Passing an empty list to
-`build_approved_policy_plan` can select every suggestion in the editor report.
-For `build_approved_yaml_plan`, compare each requested action with the source
-plan yourself. Neither planning call applies the changes. The
-[60-service test matrix](docs/MATRICE_SERVIZI_14A_IT.md) records these cases
-and the limits of the dry runs.
+**Upgrading direct service calls.** Regenerate the source reports and review
+the selection before applying changes. `build_approved_policy_plan` requires
+one or more entries suggested by the policy editor. `build_approved_yaml_plan`
+requires each selected service and its full data to match a single proposal.
+Both reject empty or mismatched selections. The separate `apply_alexa_yaml_plan`
+uses the plan's safe actions when its filter is empty or omitted. Keep
+execution disabled while reviewing the diff. See the [60-service test
+matrix](docs/MATRICE_SERVIZI_14A_IT.md) for examples and verification limits.
 
 ## Before installing
 

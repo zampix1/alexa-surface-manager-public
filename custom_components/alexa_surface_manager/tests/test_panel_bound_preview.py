@@ -84,6 +84,23 @@ class BoundPreview(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("id-one", str(response))
         return response["preview_token"]
 
+    async def test_empty_yaml_selection_stops_before_service_dispatch(self):
+        for data in ({}, {"actions": []}, {"actions": [None]}):
+            with self.subTest(data=data):
+                result = await self.call(service="build_approved_yaml_plan", data=data, plan_key=None)
+                self.assertEqual(result, (409, {"ok": False, "error": "yaml_selection_required"}))
+        self.assertEqual(self.calls, [])
+
+    async def test_selection_validation_returns_a_panel_error_without_a_preview(self):
+        invalid = panel.ServiceValidationError("Rebuild the editor.")
+        with patch.object(self, "async_call", side_effect=invalid):
+            result = await self.call(
+                service="build_approved_policy_plan", plan_key=None,
+                data={"entries": [{"key": "homeless_names", "value": "Fixture"}]},
+            )
+        self.assertEqual(result, (400, {"ok": False, "error": "Rebuild the editor."}))
+        self.assertFalse(self.writes)
+
     async def test_observed_preview_permits_exactly_one_write(self):
         token = await self.preview()
         self.assertFalse(self.writes)

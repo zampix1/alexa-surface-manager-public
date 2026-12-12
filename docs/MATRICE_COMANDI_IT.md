@@ -3,7 +3,7 @@
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
 Per le chiamate dirette di Home Assistant consulta la
-[matrice dei 60 servizi della fase 14A](MATRICE_SERVIZI_14A_IT.md).
+[matrice dei 60 servizi aggiornata alla fase 14B](MATRICE_SERVIZI_14A_IT.md).
 Le tabelle qui sotto descrivono il pannello e le prove sintetiche precedenti.
 
 ## Verifica dopo le fasi 4–10
@@ -102,7 +102,7 @@ pannello, schemi registrati e gestori Python in un ambiente simulato.
 | `validate_policy` · Verifica le regole | 2 | Report | Risposta | — |
 | `build_policy_editor` · Rivedi le regole di esclusione | 2 | Report | Risposta | La navigazione alla fonte può nascondere le righe. |
 | `render_policy` · Mostra l'anteprima delle regole | 2 | Report | Risposta | — |
-| `build_approved_policy_plan` · Prepara le regole approvate | 2 | Report | Risposta | Zero voci nel caso simulato iniziale. Con proposte disponibili, una lista vuota nella chiamata diretta include tutte quelle suggerite (ASM-016). `plan_path` è un alias tecnico. |
+| `build_approved_policy_plan` · Prepara le regole approvate | 2 | Report | Risposta | In 14A una lista vuota poteva includere ogni suggerimento. Dalla 14B il servizio richiede una selezione esplicita e verifica le proposte nell'editor. `plan_path` è un alias tecnico. |
 | `apply_policy` · Applica le regole | 4 | Prova | Risposta | Anche i due pulsanti generici della guida chiamano questo servizio. |
 | `render_semantic_policy` · Mostra l'anteprima delle regole composte | 2 | Report | Prerequisito | — |
 | `apply_semantic_policy` · Applica le regole dei dispositivi composti | 2 | Prova | Prerequisito | — |

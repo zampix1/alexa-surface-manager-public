@@ -290,7 +290,8 @@ build_approved_yaml_plan:
         text:
     actions:
       name: Approved YAML actions
-      description: Selected yaml_* action objects to promote into safe_actions.
+      required: true
+      description: Select one or more actions from the source plan. The service and full data must match each proposal.
       selector:
         object:
     approval_note:
@@ -1406,8 +1407,7 @@ delete_endpoint:
         text:
     expected_current_name:
       name: Expected current name
-      required: true
-      description: Required when execute is true.
+      description: Optional in preview. Deletion requires the exact current name, execute and confirm.
       selector:
         text:
     execute:
@@ -1774,14 +1774,14 @@ build_approved_policy_plan:
         text:
     report_path:
       name: Policy editor report path
-      description: Optional build_policy_editor JSON report path. If entries is empty, suggested entries from this report are used.
+      description: Source build_policy_editor JSON report. If omitted, the latest editor report in the output directory is used.
       example: alexa_surface_manager/build_policy_editor_20260705_190918.json
       selector:
         text:
     entries:
       name: Approved policy entries
-      description: Selected policy editor suggested_entries to render into ignore.yaml.
-      default: []
+      required: true
+      description: Select one or more suggested entries from the editor report. Empty or unmatched selections are rejected.
       selector:
         object:
     approval_note:
@@ -1839,7 +1839,7 @@ apply_policy:
 
 control_master_light:
   name: Controlla luce master
-  description: Coordina alimentazione e funzioni della luce master, verifica la disponibilità attuale e aggiorna lo stato dopo il comando. Esegue solo con execute e confirm attivi.
+  description: Richiede un abbinamento in semantic_devices.yaml e una luce Matter registrata anche per l'anteprima. Coordina alimentazione e funzioni della luce master solo con execute e confirm attivi.
   fields:
     master_entity:
       name: Luce master
