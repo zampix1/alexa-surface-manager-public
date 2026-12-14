@@ -1,6 +1,6 @@
 # Candidate status
 
-**2026-12-12 · Tested on a separate Home Assistant instance.** No release or tag has been created.
+**2026-12-14 · Tested on a separate Home Assistant instance.** No release or tag has been created.
 The intended prerelease version is `0.1.0-beta.1`. A version in the manifest
 does not establish publication, a live installation or compatibility with HACS.
 
@@ -27,7 +27,7 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14C run on Windows with Python 3.13 passed 929 tests with 8 skips
+The phase 14D run on Windows with Python 3.13 passed 929 tests with 8 skips
 (874 integration cases and 63 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
@@ -134,10 +134,35 @@ controller event. The standard test account was disabled again.
   real queue action reports and the reversible repair report have
   different formats. Keep these tests separate.
 
+## Phase 14D · One live group rename
+
+The [targeted retest](MATRICE_SERVIZI_14A_IT.md#fase-14d) used the same
+51 installed files as 14C. Services 01 and 02 checked the inventory and
+session. Services 37 and 38 planned, previewed and created one empty Alexa
+group. A single operator-supplied proposal in an isolated report directory
+went through 39. The panel JavaScript ran under Node.js with simulated UI
+controls and the live panel API. Its normal queue checked the preview
+and confirmed execution of 43. A new inventory verified the same masked
+identifier, the requested name and no members or nested groups.
+
+After another preview, 44 deleted only that empty group and returned the
+expected identifier. Two new inventories matched the original endpoint
+and group identities, names, memberships and hierarchy. Restored panel
+options, removed test files and checked the original reports and installed
+files by digest. No device commands or voice tests were involved.
+
+**Open finding ASM-026.** The advisor does not generate a queueable
+group rename. Service 39 labels the explicit proposal
+`unsupported_or_not_implemented` despite a successful execution. Add a
+reviewable group rename proposal, correct the reason and test the visible
+controls from proposal to readback without preparing an input file.
+Keep the preview, revision, target and execution checks intact.
+
 ## Before distribution
 
-1. Test the positive execution path for approved queue operations in a
-   dedicated account. The connected account was used only for reads and previews.
+1. Resolve ASM-026 and test the other three queue operations on dedicated
+   test endpoints with explicit authorization. Verify endpoint renaming,
+   membership addition, removal and restoration in fresh inventories.
    Simulations include expired tickets and changed cloud IDs.
 2. Test generated light templates with the required scripts or compatible
    Matter hardware. Verify recovery from power loss and state readback.

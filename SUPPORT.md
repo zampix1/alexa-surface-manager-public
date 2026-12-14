@@ -12,9 +12,12 @@ The manual installation and a representative set of access checks passed
 on Home Assistant OS 18.4 with Core 2026.12.2 and AMP 5.24.1. The checks
 covered administrator, standard and anonymous requests to panel endpoints,
 direct HA service access and rejection of missing queue previews.
-The [service matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14c) lists
+The [service matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14d) lists
 local writes, verified recovery and the four authenticated previews.
-Queued changes used a simulated Alexa catalog. See the
+One live queue action renamed an empty test group on Alexa. ASM created and
+deleted the group through separate services. The test used a manually supplied
+proposal. Endpoint renames and membership changes still need live execution
+tests on dedicated test devices. See the
 [validation notes](docs/AI_HANDOFF.md) for the limits of these tests.
 
 Review every proposed cloud or configuration change first. Follow the

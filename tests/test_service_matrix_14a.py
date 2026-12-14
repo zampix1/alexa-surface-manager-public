@@ -47,9 +47,17 @@ class ServiceMatrix14ATest(unittest.TestCase):
             if re.match(r"^\| \d\d \|", line)
             for cells in [line.strip("| ").split(" | ")]
         }
-        local = {"Scrittura e recupero", "Pulizia locale", "Scrittura HA", "Ripristino HA"}
+        local = {
+            "Scrittura e recupero", "Pulizia locale", "Scrittura HA",
+            "Scrittura HA e Alexa", "Ripristino HA",
+        }
         self.assertEqual({i for i, status in rows.items() if status in local}, {7, 16, 20, 38, 41, 50, 58})
-        for i in (42, 43, 45, 46):
+        self.assertEqual(
+            {i: status for i, status in rows.items() if "Alexa" in status},
+            {38: "Scrittura HA e Alexa", 43: "Rinomina Alexa", 44: "Eliminazione Alexa"},
+        )
+        for i in (42, 45, 46):
             self.assertEqual(rows[i], "Anteprima")
+        self.assertIn("## Fase 14D", matrix)
         self.assertIn("## Fase 14C", matrix)
         self.assertIn("trasporto Amazon simulato", matrix)

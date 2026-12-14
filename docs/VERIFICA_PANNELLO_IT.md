@@ -1,8 +1,32 @@
 # Revisione del pannello prima della beta
 
-**Aggiornamento del 12 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–14C includono un collaudo su una seconda istanza
+**Aggiornamento del 14 dicembre 2026.** Le fasi 4–10 riportano prove con
+dati sintetici. Le fasi 11–14D includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14D
+
+**La rinomina di un gruppo dalla coda funziona con una proposta esplicita.**
+Il servizio 38 ha creato un gruppo vuoto su Alexa. Il servizio 39 ha letto
+una proposta preparata a mano in una cartella di prova e ha prodotto
+il piano. La coda ha selezionato solo la rinomina del gruppo temporaneo.
+
+La prova ha eseguito il JavaScript del pannello con Node.js, simulando
+l'interfaccia di conferma. Le richieste sono passate dall'API del pannello
+sulla seconda istanza HA. Il server ha verificato la revisione del piano,
+l'anteprima e la conferma `EXECUTE`. La coda ha riletto i due report e
+riconosciuto un'anteprima e una modifica riuscita. Una lettura separata
+di Alexa ha confermato il nuovo nome e l'identificativo invariato.
+Il servizio 44 ha poi eliminato il gruppo vuoto. La
+[matrice](MATRICE_SERVIZI_14A_IT.md#fase-14d) riporta i controlli finali.
+
+**ASM-026 · Proposta e motivazione da correggere.** Il suggeritore può
+segnalare un problema nel nome di un gruppo senza fornire una rinomina
+da accodare. Il piano 39 indica `unsupported_or_not_implemented` anche
+per una rinomina eseguibile. Occorre permettere di proporre il nuovo
+nome dal pannello e indicare che serve una revisione manuale. Ripetere
+il percorso dai pulsanti, senza predisporre l'input, prima di considerare
+verificata l'intera procedura dall'interfaccia.
 
 ## Fase 14C · Coda, conferme e ripristini
 

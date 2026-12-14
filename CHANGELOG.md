@@ -52,6 +52,16 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14D live Alexa group test
+
+- Created an empty group with a reviewed repair plan. Ran the panel queue
+  preview and execution against Alexa, verified the new name on the same
+  group and deleted it with a separate confirmation. Two inventories
+  matched the original catalog. Updated the [matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14d).
+- Recorded ASM-026. The rename required a manual proposal and the planner
+  marked it as unsupported even though the queue succeeded. No runtime
+  changes in this phase.
+
 ### Phase 14C writes and recovery
 
 - ASM-022. A mismatched source hash for YAML, policy or repair plans and a
@@ -95,8 +105,8 @@ has been published.
 - Updated the Italian service reference and its PDF with explicit policy
   selection and YAML review guidance. Added a test matching matrix rows and
   form fields to the service catalog.
-- Recorded six findings for phase 14B. Cloud writes and physical control
-  remain unverified.
+- Recorded six findings for phase 14B. Phase 14A excluded cloud writes
+  and physical control.
 
 ### Before testing
 

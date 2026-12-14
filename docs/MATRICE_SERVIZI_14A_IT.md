@@ -1,13 +1,14 @@
-# Collaudo dei 60 servizi su Home Assistant · Fasi 14A, 14B e 14C
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–14D
 
-**12 dicembre 2026 · Candidato `0.1.0-beta.1` · Risultati della fase 14C.**
+**14 dicembre 2026 · Candidato `0.1.0-beta.1` · Matrice cumulativa.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
 autenticata. Tutti i 51 file installati corrispondevano al pacchetto controllato.
-La [fase 14C](#fase-14c) distingue scritture reali, ripristini e simulazioni.
+La [fase 14D](#fase-14d) aggiunge una prova mirata su un gruppo Alexa vuoto.
+La [fase 14C](#fase-14c) documenta il collaudo completo del 12 dicembre.
 Il [confronto con la 14A](#rilievi)
 riassume i sei casi riprodotti su `caf3278` e verificati dopo la correzione.
 
-**60 servizi chiamati singolarmente.** 59 hanno prodotto un report JSON
+**Fase 14C · 60 servizi chiamati singolarmente.** 59 hanno prodotto un report JSON
 distinto, verificato tramite evento, lettura del file e impronta SHA-256.
 Il controller interno della luce composta ha segnalato il rifiuto tramite
 evento. La sua anteprima positiva richiede una luce Matter registrata.
@@ -16,7 +17,7 @@ dove previsto, `confirm=false`. Sette sono poi stati eseguiti su dati locali
 di prova. Nessuna attuazione fisica o prova a voce.
 Le [prove sui pulsanti](MATRICE_COMANDI_IT.md) hanno un perimetro separato.
 
-| Servizi con possibilità di esecuzione | Riscontro in anteprima |
+| Servizi con possibilità di esecuzione | Riscontro in anteprima nella 14C |
 |---|---|
 | 14 con una proposta concreta | 03, 07, 16, 20, 38, 40–43, 45–47, 50 e 58. Alcuni richiedevano dati sintetici. |
 | 1 operazione saltata | 44 ha protetto il gruppo con membri. |
@@ -29,6 +30,30 @@ almeno una proposta. In 20 `actions` è invece un filtro facoltativo.
 Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
 non replica i dispositivi della casa. Non usare un suo piano per ripulire
 un account condiviso.
+
+## Fase 14D
+
+Il 14 dicembre sono stati richiamati 01, 02, 37, 38, 39, 43 e 44.
+La sessione AMP era autenticata. Le scritture hanno riguardato un solo
+gruppo temporaneo su Alexa. Nessun dispositivo ha ricevuto comandi.
+
+| Passaggio | Operazione | Riscontro |
+|---|---|---|
+| Prima della prova | 02 e 01, sessione e inventario completo | Entrambi i nomi di prova erano liberi. |
+| Creazione | 37 e 38, anteprima e conferma con impronta e limite di una modifica | Un nuovo identificativo, zero membri, nessun gruppo padre o figlio. |
+| Proposta | 39, input manuale in una cartella separata, eliminazioni disabilitate | Una rinomina da riesaminare. Il suggeritore non l'ha generata autonomamente. |
+| Rinomina | 43 via coda JavaScript, anteprima, conferma `EXECUTE` e verifica dei due report | Una sola azione. Esiti `preview` ed `executed`. La risposta di Alexa e una nuova lettura confermano il nuovo nome sullo stesso identificativo. |
+| Eliminazione | 44 via servizio HA, dopo una nuova lettura e un'anteprima sul nome aggiornato | Gruppo ancora vuoto. Alexa ha restituito l'identificativo atteso. Due inventari successivi confermano l'assenza del gruppo e di entrambi i nomi. |
+
+Il confronto ha verificato identificativi mascherati, nomi, appartenenze
+e gerarchia di tutti i gruppi preesistenti. I dati iniziali e finali
+coincidono. Ripristinate le opzioni del pannello e verificate le impronte
+dei report originali. L'eliminazione è un'azione separata dal ripristino 41.
+
+**ASM-026 · Aperto.** Il servizio 39 classifica la proposta di rinomina
+come `unsupported_or_not_implemented`, benché la coda la esegua.
+La [verifica del pannello](VERIFICA_PANNELLO_IT.md#fase-14d) descrive
+il percorso provato e il limite nella generazione della proposta.
 
 ## Fase 14C
 
@@ -156,9 +181,9 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | 34 | `audit_alexa_to_ha` | `domains`, `manufacturer`, `include_external`, `ignore_path`, `output_dir` | AMP e registri della seconda istanza | 200 | Analisi | Distingue entità HA assenti e dispositivi esterni ammessi. L'assenza locale non prova che un dispositivo sia dismesso. |
 | 35 | `build_room_sync_plan` | `domains`, `manufacturer`, `include_external`, `include_empty_groups`, `ignore_path`, `output_dir` | Stanze Alexa e aree HA | 200 | Piano | Restituisce proposte da rivedere. Nessuna modifica automatica. |
 | 36 | `build_room_assignment_editor` | `domains`, `manufacturer`, `include_external`, `ignore_path`, `output_dir` | Stanze Alexa e registri HA | 200 | Analisi | Separa le entità mancanti dai dispositivi senza stanza. |
-| 37 | `build_repair_plan` | `physical_changes`, `domains`, `manufacturer`, `include_snapshot`, `output_dir` | Inventario senza snapshot e due piani di correzione distinti | 200 | Piano | Piano ordinario, anteprima di creazione stanza Alexa e piano HA per una sola area. ASM-025. |
-| 38 | `apply_repair_plan` | `expected_source_hash`, `plan_path`, `report_path`, `sections`, `max_actions`, `allow_delete`, `execute`, `confirm`, `output_dir` | Piano dedicato 37, sezione `physical_changes` e impronta | 200 | Scrittura HA | Creato un piano HA e assegnata una sola area. Ripetizione senza modifiche. Impronta errata respinta con 400. |
-| 39 | `build_autofix_plan` | `plan_path`, `report_path`, `include_delete_groups`, `output_dir` | Piano 37, poi piano sintetico con una rinomina | 200 | Piano | Blocca le eliminazioni nel primo. Classifica una rinomina nel secondo. |
+| 37 | `build_repair_plan` | `physical_changes`, `domains`, `manufacturer`, `include_snapshot`, `output_dir` | Inventario senza snapshot e piani distinti per HA e Alexa | 200 | Piano | Piano ordinario e piano HA per una sola area (ASM-025). In 14D una sola azione `create_alexa_group` per 38. |
+| 38 | `apply_repair_plan` | `expected_source_hash`, `plan_path`, `report_path`, `sections`, `max_actions`, `allow_delete`, `execute`, `confirm`, `output_dir` | Piano dedicato 37, sezione `physical_changes` e impronta | 200 | Scrittura HA e Alexa | Creato un piano HA e assegnata una sola area. Ripetizione senza modifiche. Impronta errata respinta con 400. In 14D creato e riletto un gruppo Alexa vuoto dopo l'anteprima. |
+| 39 | `build_autofix_plan` | `plan_path`, `report_path`, `include_delete_groups`, `output_dir` | Piano 37, piano sintetico e proposta manuale di rinomina in 14D | 200 | Piano | Eliminazioni bloccate. Rinomina in revisione manuale con motivazione errata (ASM-026), eseguita tramite 43. |
 | 40 | `apply_autofix_plan` | `plan_path`, `report_path`, `include_manual_review`, `allow_delete_groups`, `max_actions`, `execute`, `confirm`, `output_dir` | Due piani 39, limite di un'azione | 200 | Anteprima | Zero azioni sul piano bloccato, una rinomina simulata sul sintetico. Zero applicazioni. |
 | 41 | `rollback_apply_report` | `plan_path`, `report_path`, `sections`, `max_actions`, `execute`, `output_dir` | Anteprima di rinomina e report di esecuzione dell’assegnazione 50 | 200 | Ripristino HA | Ripristinata l’area precedente tramite il report di 50. Tentativo ripetuto e fonte di sola anteprima ignorati. |
 
@@ -167,8 +192,8 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
 | 42 | `rename_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `new_name`, `expected_current_name`, `execute`, `allow_multiple`, `output_dir` | Dispositivo univoco, produttore e nome attuale verificati | 200 | Anteprima | Una riga `DRY_RUN`. Nome invariato al confronto finale. |
-| 43 | `rename_group` | `group_name`, `group_id`, `new_name`, `expected_current_name`, `execute`, `output_dir` | Gruppo univoco e nome attuale verificato | 200 | Anteprima | Una riga `DRY_RUN`. Nome invariato. |
-| 44 | `delete_group` | `group_name`, `group_id`, `expected_current_name`, `execute`, `confirm`, `output_dir` | Gruppo esistente con membri | 200 | Protezione | `SKIPPED` con `group_not_empty`. Gruppo conservato. Ramo con gruppo vuoto non provato. |
+| 43 | `rename_group` | `group_name`, `group_id`, `new_name`, `expected_current_name`, `execute`, `output_dir` | Gruppo temporaneo univoco, nome attuale verificato e proposta manuale | 200 | Rinomina Alexa | In 14D coda del pannello con anteprima e conferma. Nuovo nome e stesso identificativo nell'inventario aggiornato. |
+| 44 | `delete_group` | `group_name`, `group_id`, `expected_current_name`, `execute`, `confirm`, `output_dir` | Gruppo con membri in 14C e gruppo temporaneo vuoto in 14D | 200 | Eliminazione Alexa | `SKIPPED` con `group_not_empty` sul primo. Sul secondo anteprima e conferma via servizio HA. Assenza verificata in due inventari. |
 | 45 | `add_endpoint_to_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Dispositivo e gruppo di cui non è membro | 200 | Anteprima | Un'aggiunta simulata, appartenenze invariate. |
 | 46 | `remove_endpoint_from_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Appartenenza riscontrata nel catalogo | 200 | Anteprima | Una rimozione simulata, appartenenze invariate. |
 | 47 | `delete_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `expected_current_name`, `execute`, `confirm`, `allow_multiple`, `output_dir` | Dispositivo univoco con e senza nome atteso | 200 | Anteprima | Una riga `DRY_RUN` in entrambi i casi. Nome atteso facoltativo in anteprima e obbligatorio per eseguire. ASM-020. |
@@ -242,8 +267,9 @@ del vecchio confronto consentono di riconoscerlo. Lo stesso esempio che in
    originale. Rimuovere i dati temporanei e verificare pannello, sessione,
    60 servizi e 19 entità diagnostiche. Tutti questi riscontri sono riusciti.
 
-Per le scritture in un account Alexa dedicato, la ricerca reale, l'adozione,
-le prove hardware e i casi senza candidati occorre ancora un collaudo.
+Restano da provare su un account Alexa dedicato la rinomina di un dispositivo
+e le modifiche di appartenenza (42, 45 e 46). Restano aperti anche la
+ricerca reale, l'adozione, le prove hardware e i casi senza candidati.
 Il [riferimento dei servizi](RIFERIMENTO_SERVIZI_IT.md)
 descrive gli input. Il [registro del pannello](VERIFICA_PANNELLO_IT.md)
 riporta le prove precedenti.

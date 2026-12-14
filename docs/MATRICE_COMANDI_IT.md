@@ -3,7 +3,10 @@
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
 Per le chiamate dirette di Home Assistant consulta la
-[matrice dei 60 servizi aggiornata alla fase 14B](MATRICE_SERVIZI_14A_IT.md).
+[matrice dei 60 servizi aggiornata alla fase 14D](MATRICE_SERVIZI_14A_IT.md).
+La [prova della coda su Alexa](VERIFICA_PANNELLO_IT.md#fase-14d) ha
+verificato la rinomina di un gruppo vuoto da una proposta manuale.
+La creazione e la rimozione sono passate dai servizi HA di ASM.
 Le tabelle qui sotto descrivono il pannello e le prove sintetiche precedenti.
 
 ## Verifica dopo le fasi 4–10
