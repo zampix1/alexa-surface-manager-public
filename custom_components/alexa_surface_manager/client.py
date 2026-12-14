@@ -183,39 +183,63 @@ def _require_complete_creation_inventory(inventory: dict[str, Any]) -> None:
             raise HomeAssistantError("Group creation requires complete child-group relationships")
 
 
-def _require_device_inventory(inventory: dict[str, Any]) -> None:
-    """Require complete, consistent identities and membership observations."""
+def require_masked_device_inventory(inventory: dict[str, Any]) -> None:
+    """Check all public identities and membership evidence before paging or editing."""
     if not isinstance(inventory, dict):
         raise PanelRejected("device_inventory_incomplete")
+    status = mapping_value(inventory.get("query_status"))
+    if status.get("device_groups_complete") is not True or status.get("device_groups_next_token_present") is not False:
+        raise PanelRejected("device_inventory_incomplete")
+    for key in ("endpoints", "device_groups"):
+        query = mapping_value(status.get(key))
+        if query.get("ok") is not True or query.get("status") != 200 or query.get("errors") or query.get("error"):
+            raise PanelRejected("device_inventory_incomplete")
+    counts = mapping_value(inventory.get("counts"))
+    for section in ("endpoints", "groups", "members"):
+        rows = inventory.get(section)
+        if (not isinstance(rows, list) or type(counts.get(section)) is not int or counts[section] != len(rows)
+                or any(not isinstance(item, dict) for item in rows)):
+            raise PanelRejected("device_inventory_incomplete")
+    if (any(not isinstance(item.get(field), (str, type(None))) for item in inventory["endpoints"]
+            for field in ("name", "endpoint_name", "legacy_name", "entity_id", "manufacturer"))
+            or any(not isinstance(group.get("name"), str) or not normalize_group_name(group["name"])
+                   for group in inventory["groups"])):
+        raise PanelRejected("device_inventory_incomplete")
+
+    def valid_mask(value: Any) -> bool:
+        return isinstance(value, str) and re.fullmatch(r"sha1:[0-9a-f]{12}", value) is not None
+
+    for section, key in (("endpoints", "endpoint_id_masked"), ("groups", "group_id_masked")):
+        masks = [item.get(key) for item in inventory[section]]
+        if not all(map(valid_mask, masks)) or len(set(masks)) != len(masks):
+            raise PanelRejected("device_inventory_incomplete")
+    # Echo and external members can be absent from the smart-home endpoint catalog.
+    seen = {group["group_id_masked"]: set() for group in inventory["groups"]}
+    for member in inventory["members"]:
+        group, device = member.get("group_id_masked"), member.get("member_id_masked")
+        if not valid_mask(group) or group not in seen or not valid_mask(device) or device in seen[group]:
+            raise PanelRejected("device_inventory_incomplete")
+        seen[group].add(device)
+    for group in inventory["groups"]:
+        if type(group.get("member_count")) is not int or group["member_count"] != len(seen[group["group_id_masked"]]):
+            raise PanelRejected("device_inventory_incomplete")
+
+
+def _require_device_inventory(inventory: dict[str, Any]) -> None:
+    """Require the same public evidence plus exact private cloud identities for writes."""
+    require_masked_device_inventory(inventory)
     try:
         _require_complete_creation_inventory(inventory)
     except HomeAssistantError:
         raise PanelRejected("device_inventory_incomplete") from None
-    status = inventory["query_status"]
-    if any(status[key]["status"] != 200 for key in ("endpoints", "device_groups")):
-        raise PanelRejected("device_inventory_incomplete")
-    if any(not isinstance(item.get(field), (str, type(None))) for item in inventory["endpoints"]
-           for field in ("name", "endpoint_name", "legacy_name")):
-        raise PanelRejected("device_inventory_incomplete")
-    counts = mapping_value(inventory.get("counts"))
-    for section in ("endpoints", "groups", "members"):
-        if type(counts.get(section)) is not int or counts[section] != len(inventory[section]):
-            raise PanelRejected("device_inventory_incomplete")
     for section, key in (("endpoints", "endpoint_id"), ("groups", "group_id")):
-        masks = {stable_mask(item[key]) for item in inventory[section]}
-        if (len(masks) != len(inventory[section])
-                or any(item.get(key + "_masked") != stable_mask(item[key]) for item in inventory[section])):
+        if any(item[key + "_masked"] != stable_mask(item[key]) for item in inventory[section]):
             raise PanelRejected("device_inventory_incomplete")
-    seen = {group["group_id"]: set() for group in inventory["groups"]}
+    group_ids = {item["group_id"] for item in inventory["groups"]}
     for member in inventory["members"]:
         group, device = member.get("group_id"), member.get("member_id")
-        if (not isinstance(group, str) or group not in seen or not isinstance(device, str) or not device
-                or member.get("group_id_masked") != stable_mask(group)
-                or member.get("member_id_masked") != stable_mask(device) or device in seen[group]):
-            raise PanelRejected("device_inventory_incomplete")
-        seen[group].add(device)
-    for group in inventory["groups"]:
-        if type(group.get("member_count")) is not int or group["member_count"] != len(seen[group["group_id"]]):
+        if (not isinstance(group, str) or group not in group_ids or not isinstance(device, str) or not device
+                or member["group_id_masked"] != stable_mask(group) or member["member_id_masked"] != stable_mask(device)):
             raise PanelRejected("device_inventory_incomplete")
 
 

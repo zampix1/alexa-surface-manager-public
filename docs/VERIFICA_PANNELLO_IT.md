@@ -1,8 +1,39 @@
 # Revisione del pannello prima della beta
 
-**Aggiornamento del 14 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–14G includono un collaudo su una seconda istanza
+**Aggiornamento del 15 dicembre 2026.** Le fasi 4–10 riportano prove con
+dati sintetici. Le fasi 11–14H includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14H
+
+### Trovare e distinguere gli omonimi
+
+1. Apri **Risolvi → Gestisci un dispositivo Alexa → Aggiorna elenco**.
+   Puoi scorrere 50 voci per volta o cercare in tutte le pagine insieme.
+   La ricerca accetta nome, alias, produttore, stanza e ID dell’entità HA.
+2. Seleziona **Solo nomi duplicati**. Il totale conta i dispositivi
+   interessati. Un vecchio alias può spiegare perché due nomi visibili
+   diversi compaiono fra i risultati. L’alias condiviso appare nella voce.
+3. Confronta le entità e le stanze. Per distinguere due «Lampada da parete»
+   puoi incollare l’ID completo di una delle due e rinominarla «Lampada
+   parete nord». Una voce disabilitata richiede prima una correzione
+   nell’app Alexa. La posizione in elenco non identifica il dispositivo.
+4. Verifica l’identità nel riepilogo, controlla l’anteprima e conferma
+   solo la modifica scelta. Dopo la rilettura cerca entrambi i nomi.
+   ASM non accorpa né elimina automaticamente dispositivi.
+
+**Stanze e gruppi.** Filtra la destinazione quando aggiungi o sposti un
+dispositivo. Quando lo rimuovi, cerca la stanza di partenza. In **Rinomina
+un gruppo Alexa** il filtro appare sopra i 50 gruppi. La ricerca scarta la
+selezione quando questa esce dai risultati. Un gruppo omonimo resta
+bloccato anche se il filtro nasconde le altre corrispondenze.
+
+**Controlli.** Se la lettura si interrompe o cambia revisione, le
+modifiche restano disabilitate. Riparti da **Aggiorna elenco** o
+**Aggiorna gruppi**. Il riepilogo dei report conserva il limite di
+250 righe per elenco. I moduli e le verifiche di coda caricano
+l’inventario completo. La [matrice](MATRICE_SERVIZI_14A_IT.md#fase-14h)
+distingue le prove sul catalogo sintetico da quelle su Alexa.
 
 ## Fase 14G
 

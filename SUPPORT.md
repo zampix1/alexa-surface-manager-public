@@ -12,7 +12,7 @@ The manual installation and a representative set of access checks passed
 on Home Assistant OS 18.4 with Core 2026.12.2 and AMP 5.24.1. The checks
 covered administrator, standard and anonymous requests to panel endpoints,
 direct HA service access and rejection of missing queue previews.
-The [service matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14g) lists
+The [service matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14h) lists
 local writes, verified recovery and all four live queue operations.
 The first live queue test renamed an empty group on Alexa. ASM created and
 deleted the group through separate services. The test used a manually supplied
@@ -24,9 +24,12 @@ list before preparing a new proposal.
 The [device editor](docs/VERIFICA_PANNELLO_IT.md#fase-14g) generated
 proposals for a virtual device on a live catalog. The test covered renaming,
 adding, moving, removing from a room and restoring the original name.
-The editor requires a fresh, complete inventory. If the panel truncates
-the list of devices, rooms or memberships, refresh once and check report
-counts against the panel limit of 250 entries per list. If the destination cannot be
+The editor loads larger lists in pages of 250 from a single inventory.
+If loading fails or another refresh replaces a page, use **Aggiorna elenco**
+and check the selection again. **Solo nomi duplicati** counts devices with
+shared names or aliases. If a choice is disabled, give the device a distinct
+name in the Alexa app and refresh. See the [search guide](docs/VERIFICA_PANNELLO_IT.md#fase-14h).
+If the destination cannot be
 confirmed, keep the original membership. Refresh the inventory and inspect
 both rooms before preparing any further changes. See the
 [validation notes](docs/AI_HANDOFF.md) for the limits of these tests.

@@ -101,10 +101,21 @@ _MID = """  </style>
         </div>
         <p class="muted">Modifica il nome o le stanze su Alexa. Gli ID, le aree e le automazioni di Home Assistant restano invariati.</p>
         <form id="device-form">
-          <div class="device-fields">
-            <label>Cerca dispositivo<input id="device-search" type="search" autocomplete="off" placeholder="Nome o stanza"></label>
-            <label>Dispositivo Alexa<select id="device-endpoint" required></select></label>
+          <div class="device-fields device-filter">
+            <label>Cerca dispositivo<input id="device-search" type="search" autocomplete="off" placeholder="Nome, stanza, produttore o entità HA"></label>
+            <label class="device-toggle"><input type="checkbox" id="device-duplicates">Solo nomi duplicati <span id="device-duplicate-count"></span></label>
           </div>
+          <div class="toolbar device-pages">
+            <span class="muted" id="device-count" role="status" aria-live="polite"></span>
+            <div class="toolbar" id="device-pager" hidden>
+              <button id="device-prev" type="button">Precedenti</button>
+              <button id="device-next" type="button">Successivi</button>
+            </div>
+          </div>
+          <div class="device-fields">
+            <label>Dispositivo Alexa<select id="device-endpoint" aria-describedby="device-duplicate-info" required></select></label>
+          </div>
+          <p id="device-duplicate-info" hidden></p>
           <div id="device-current" hidden></div>
           <div class="device-fields" id="device-options" hidden>
             <label>Operazione<select id="device-operation" required>
@@ -114,6 +125,7 @@ _MID = """  </style>
               <option value="remove">Rimuovi da una stanza</option>
             </select></label>
             <label>Nuovo nome<input id="device-name" type="text" autocomplete="off" required></label>
+            <label hidden><span id="device-room-label">Cerca stanza</span><input id="device-room-search" type="search" autocomplete="off" placeholder="Filtra le stanze" disabled></label>
             <label hidden>Stanza di partenza<select id="device-source" required disabled></select></label>
             <label hidden>Stanza di destinazione<select id="device-destination" required disabled></select></label>
           </div>
@@ -141,6 +153,7 @@ _MID = """  </style>
       <h2 id="group-rename-title">Rinomina un gruppo Alexa</h2>
       <p class="muted">Cambia il nome usato nei comandi vocali. I dispositivi nel gruppo e le aree di Home Assistant restano invariati.</p>
       <form id="group-rename-form">
+        <label hidden>Cerca gruppo<input type="search" id="group-rename-search" autocomplete="off" placeholder="Filtra i gruppi"></label>
         <label>Gruppo Alexa<select id="group-rename-source" required></select></label>
         <label>Nuovo nome<input id="group-rename-name" type="text" autocomplete="off" required></label>
         <button id="group-rename-submit" class="primary" type="submit">Prepara la rinomina</button>

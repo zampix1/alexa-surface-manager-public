@@ -122,6 +122,29 @@ stanza, spostare il dispositivo o rimuovere una singola appartenenza.
 La rimozione conserva il dispositivo nel catalogo. Le aree HA, gli ID delle
 entità e le automazioni restano invariati.
 
+**Trovare una luce fra centinaia di dispositivi.** La ricerca copre tutte
+le pagine. Scrivi parte del nome, un alias, la stanza o il produttore.
+Puoi combinare parole in ordine diverso e omettere gli accenti. Se conosci
+l’ID HA, incollalo intero per trovare la corrispondenza esatta. Usa
+**Precedenti** e **Successivi** per scorrere 50 risultati alla volta.
+Per uno spostamento filtra la destinazione. Per una rimozione filtra
+la stanza di partenza. Anche il modulo di rinomina dei gruppi offre un
+campo di ricerca quando i gruppi sono più di 50.
+
+**Distinguere due dispositivi omonimi.** Attiva **Solo nomi duplicati**.
+Il numero indica quanti dispositivi hanno in comune un nome o un alias
+prima di applicare la ricerca. Due voci possono corrispondere a due lampade
+diverse. Controlla l’entità HA, il produttore e le stanze. Se riconosci la
+lampada giusta, scegli **Rinomina su Alexa** e usa un nome libero, per
+esempio «Lampada parete nord». Dopo la conferma verifica il nuovo nome
+e cerca quello precedente per controllare l’altra lampada. Un alias ancora
+condiviso può mantenere la segnalazione. ASM non unisce né cancella le voci.
+
+Se una voce è disabilitata, i dati utilizzabili per il comando sono ambigui.
+La sola stanza non basta a identificare il destinatario. Distingui i nomi
+nell’app Alexa, poi premi **Aggiorna elenco**. Aggiorna anche se il
+caricamento si interrompe o l’inventario cambia durante la lettura.
+
 **Prepara la modifica** verifica la selezione sul catalogo e apre la coda.
 Se la coda è già occupata, rivedi prima le azioni presenti. Per uno
 spostamento tieni insieme le due righe. Esegui **Anteprima coda**, apri i

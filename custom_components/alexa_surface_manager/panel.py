@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import time
 from datetime import datetime
@@ -16,7 +17,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 
 from .client import (
-    stable_mask, validate_device_change, validate_entity_id_selector, validate_group_rename, validate_selector_text,
+    require_masked_device_inventory, stable_mask, validate_device_change, validate_entity_id_selector,
+    validate_group_rename, validate_selector_text,
 )
 from .panel_evidence import PanelRejected, capture_panel_report, revision
 from .policy_render import POLICY_KEY_META
@@ -479,6 +481,76 @@ def _latest_report(report_dir: Path, prefix: str) -> Path | None:
     return reports[0] if reports else None
 
 
+_INVENTORY_FIELDS = {
+    "endpoints": ("name", "endpoint_name", "legacy_name", "entity_id", "manufacturer", "endpoint_id_masked"),
+    "groups": ("name", "group_id_masked", "member_count"),
+    "members": ("member_id_masked", "group_id_masked"),
+}
+
+
+def _inventory_page_query(query: Any) -> tuple[int, str, str]:
+    """Reject duplicate or open-ended parameters before touching the report directory."""
+    if len(query) != 3 or set(query) != {"inventory_page", "file", "revision"}:
+        raise ValueError
+    page, file, digest = query["inventory_page"], query["file"], query["revision"]
+    if (not all(isinstance(value, str) for value in (page, file, digest))
+            or not re.fullmatch(r"0|[1-9][0-9]{0,4}", page)
+            or not re.fullmatch(r"inventory_[0-9]{8}_[0-9]{6}(?:_[0-9]{1,9})?\.json", file)
+            or not re.fullmatch(r"[a-f0-9]{64}", digest)):
+        raise ValueError
+    return int(page), file, digest
+
+
+def _inventory_snapshot(report_dir: Path, file: str) -> tuple[Path, int]:
+    """Resolve a unique latest report from disk, never from a caller-supplied path."""
+    latest = sorted(((path.stat().st_mtime_ns, path) for path in report_dir.glob("inventory_*.json")), reverse=True)
+    if not latest or latest[0][1].name != file:
+        raise PanelRejected("inventory_changed")
+    stamp, path = latest[0]
+    if (path.is_symlink() or not path.is_file() or path.resolve().parent != report_dir.resolve()
+            or (len(latest) > 1 and latest[1][0] == stamp)):
+        raise PanelRejected("inventory_changed")
+    return path, stamp
+
+
+def _load_inventory_page(report_dir: Path, page: int, file: str, digest: str) -> dict[str, Any]:
+    """Check all rows before slicing, so clipped evidence cannot conceal ambiguous targets."""
+    path, stamp = _inventory_snapshot(report_dir, file)
+    report = _read_json(path)
+    if not report or revision(report) != digest:
+        raise PanelRejected("inventory_changed")
+    workflow = _latest_report(report_dir, SERVICE_RUN_VOICE_READY_CHECK)
+    if workflow and workflow.stat().st_mtime_ns >= stamp:
+        steps = _read_json(workflow).get("results") or []
+        if not isinstance(steps, list) or any(
+            isinstance(step, dict) and step.get("service") == SERVICE_REFRESH_INVENTORY
+            and step.get("status") != "OK" for step in steps
+        ):
+            raise PanelRejected("inventory_changed")
+    try:
+        age = time.time() - datetime.fromisoformat(str(report.get("generated_at"))).timestamp()
+    except (ValueError, OverflowError, OSError):
+        raise PanelRejected("inventory_expired") from None
+    if not -300 <= age <= 86400:
+        raise PanelRejected("inventory_expired")
+    if (report.get("errors") or report.get("error") or report.get("ok", True) is not True
+            or report.get("complete", True) is not True
+            or str(report.get("status") or "").lower() not in ("", "ok", "success", "complete")):
+        raise PanelRejected("device_inventory_incomplete")
+    require_masked_device_inventory(report)
+    counts = {section: report["counts"][section] for section in _INVENTORY_FIELDS}
+    start = page * MAX_PANEL_ROWS
+    if page and start >= max(counts.values()):
+        raise PanelRejected("inventory_changed")
+    data = {
+        section: [{key: row.get(key) for key in fields} for row in report[section][start:start + MAX_PANEL_ROWS]]
+        for section, fields in _INVENTORY_FIELDS.items()
+    }
+    if _inventory_snapshot(report_dir, file) != (path, stamp):
+        raise PanelRejected("inventory_changed")
+    return {"file": file, "revision": digest, "page": page, "page_size": MAX_PANEL_ROWS, "counts": counts, "data": data}
+
+
 _ROLLBACK_SOURCES = (SERVICE_APPLY_REPAIR_PLAN, SERVICE_APPLY_HA_AREA_SUGGESTIONS)
 
 
@@ -642,6 +714,20 @@ class AlexaSurfaceManagerPanelDataView(HomeAssistantView):
         _require_admin(request)
         hass: HomeAssistant = request.app["hass"]
         client = _active_client(hass)
+        query = getattr(request, "query", {})
+        if any(key in query for key in ("inventory_page", "file", "revision")):
+            try:
+                args = _inventory_page_query(query)
+            except ValueError:
+                return self.json({"ok": False, "error": "inventory_page_invalid"}, status_code=400)
+            try:
+                data = await hass.async_add_executor_job(_load_inventory_page, _report_dir(hass), *args)
+            except (OSError, PanelRejected, UnicodeError) as err:
+                reason = str(err) if isinstance(err, PanelRejected) else "inventory_changed"
+                return self.json({"ok": False, "error": reason}, status_code=409)
+            _require_admin(request)
+            _require_same_client(hass, client)
+            return self.json(data)
         data = await hass.async_add_executor_job(_load_panel_data, _report_dir(hass), _summary(hass))
         _require_same_client(hass, client)
         return self.json(data)

@@ -52,6 +52,19 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14H large inventories and duplicate names
+
+- Device and group editors can read more than 250 devices, groups or
+  memberships. The panel checks each page against the same report revision
+  before enabling edits. A partial response cannot authorize removal.
+- Search all pages by name, alias, manufacturer, room or HA entity ID.
+  Exact IDs take priority. Filter room choices and larger group lists.
+- Review shared names and aliases with **Solo nomi duplicati**. Check
+  the entity and room, rename one device and verify it after refresh.
+  The panel disables choices that cannot identify a unique device.
+- See the [test matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14h) for
+  separate synthetic inventories and live virtual-device checks.
+
 ### Phase 14G direct device management
 
 - Added **Risolvi → Gestisci un dispositivo Alexa**. Search by name or

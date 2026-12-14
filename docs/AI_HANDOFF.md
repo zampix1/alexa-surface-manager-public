@@ -1,6 +1,6 @@
 # Candidate status
 
-**2026-12-14 · Tested on a separate Home Assistant instance.** No release or tag has been created.
+**2026-12-15 · Tested on a separate Home Assistant instance.** No release or tag has been created.
 The intended prerelease version is `0.1.0-beta.1`. A version in the manifest
 does not establish publication, a live installation or compatibility with HACS.
 
@@ -27,8 +27,8 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14G run on Windows with Python 3.13 passed 953 tests with 8 skips
-(898 integration cases and 63 repository cases). Seven require non-distributed
+The phase 14H run on Windows with Python 3.13 passed 965 tests with 8 skips
+(910 integration cases and 63 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -36,7 +36,7 @@ The synthetic browser review covers nine views at both widths and checks
 the catalog against all 59 user-facing services. The remaining service is for
 configured light templates. The composite light wizard previews three YAML
 fragments. Users still need to review and install the configuration.
-Both Italian PDF editions match the reviewed guides.
+Both reviewed PDF editions predate the device editor. Use the Markdown guides.
 
 ## Verified in phases 11–13B
 
@@ -215,16 +215,47 @@ and reports were preserved. No hardware commands or microphone tests.
 
 Synthetic Chrome runs at 1366 and 380 pixels also covered conflicts after
 preview and missing destination membership. Automated regression tests
-cover the panel, backend request guards and readback. The editor requires
-complete lists within the panel limit. Updated Markdown guides include the
-new workflow. Reviewed PDF files predate the editor.
+cover the panel, backend request guards and readback. In 14G the editor
+required complete lists within the initial response.
+
+## Phase 14H · Inventory pages and duplicate names
+
+The administrator-only `panel-data` endpoint supports zero-based
+`inventory_page` with `file` and `revision`. Ordinary report sections
+remain capped. Each compact page is derived from the latest complete
+inventory and exposes only the fields needed for identification and
+membership checks. The browser checks the page sequence, report identity,
+list lengths, unique masks, membership pairs and group totals. Echo members
+may be absent from the smart-home device list. The editor and queue use
+the complete inventory. Search and paging through results are local.
+
+Names and aliases are grouped for review independently of exact write
+selectors. An exact HA entity ID takes precedence in search. Devices that
+cannot be selected uniquely stay disabled. Renames still require the
+existing preview and confirmation. No automatic merges or deletions.
+
+The [installed test](MATRICE_SERVIZI_14A_IT.md#fase-14h) used a synthetic
+inventory of 604 devices, 525 groups and 523 memberships. Chrome read three
+API pages, traversed 13 result pages and checked two actionable and two
+blocked homonyms. A separate 608-device simulation covered edits, stale
+pages and rejected writes at both widths. These large catalogs were synthetic.
+
+The authenticated catalog fit one API page and spanned multiple result
+pages. Chrome used the installed editor through a restricted transport.
+We checked navigation, filters, cancellation, five confirmations, six
+previewed writes, intermediate membership, final readbacks and reload.
+Five invalid proposals returned HTTP 409. The two empty groups and the
+virtual device were removed. Three subsequent inventories matched the
+original structure. We verified the original reports, options, 51 runtime
+files, 19 diagnostics and the schemas for 60 services with 252 fields.
+No existing device was edited or actuated. No voice commands were tested.
 
 ## Before distribution
 
-1. Cover larger inventories without weakening identity checks. Test the
-   editor on accounts exceeding the panel list limit. Refresh the reviewed
-   PDFs before distribution. Further live writes require dedicated targets
-   and authorization. Keep expired tickets and changed cloud IDs in simulation.
+1. If a suitable test account becomes available, repeat the full workflow
+   with more than 250 real rows in one list. Refresh the reviewed PDFs
+   before distribution. Further live writes require dedicated targets and
+   authorization. Keep expired tickets and changed cloud IDs in simulation.
 2. Test generated light templates with the required scripts or compatible
    Matter hardware. Verify recovery from power loss and state readback.
 3. Recheck ambiguous area plans, roomless and retired endpoints, Echo context,

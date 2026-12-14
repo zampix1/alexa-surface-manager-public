@@ -3,7 +3,12 @@
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
 Per le chiamate dirette di Home Assistant consulta la
-[matrice dei 60 servizi aggiornata alla fase 14G](MATRICE_SERVIZI_14A_IT.md).
+[matrice dei 60 servizi aggiornata alla fase 14H](MATRICE_SERVIZI_14A_IT.md).
+La [prova 14H](VERIFICA_PANNELLO_IT.md#fase-14h) copre **Precedenti**,
+**Successivi**, ricerca per ID, nome, alias, produttore e stanza, filtro
+**Solo nomi duplicati** e ricerca gruppi. I filtri agiscono nel browser.
+La lettura a pagine richiede l’accesso amministrativo al pannello.
+
 In **Risolvi → Gestisci un dispositivo Alexa** puoi cambiare un nome o
 una stanza. La [prova 14G](VERIFICA_PANNELLO_IT.md#fase-14g) parte dal
 modulo e termina con la rilettura automatica del catalogo reale.
@@ -66,11 +71,11 @@ pannello, schemi registrati e gestori Python in un ambiente simulato.
 
 | Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
 |---|---:|---|---|---|
-| `refresh_inventory` · Aggiorna l'elenco dispositivi | 2 | Report | Risposta | — |
+| `refresh_inventory` · Aggiorna l'elenco dispositivi | 2 | Report | Risposta | 14H, elenco aggiornato e riletto dopo ogni modifica. Filtri locali e pagine verificate separatamente. |
 | `start_discovery` · Aggiorna i dispositivi rilevati da Alexa | 3 | Prova | Risposta | Due ingressi senza Skill ID bloccati. Solo il modulo compilato genera una simulazione. |
 | `diff_inventory` · Confronta due elenchi dispositivi | 2 | Report | Risposta | Con una sola versione il confronto è saltato. Con due è possibile. |
 | `build_post_discovery_drift` · Differenze dopo l'aggiornamento dispositivi | 2 | Report | Risposta | Ricalcolo dello storico. Non avvia una ricerca. |
-| `build_rename_advisor` · Suggerisci nomi più chiari | 2 | Report | Risposta | Rinomina da modulo per gruppi (14E) e dispositivi (14G). |
+| `build_rename_advisor` · Suggerisci nomi più chiari | 2 | Report | Risposta | Rinomina da modulo per gruppi (14E) e dispositivi (14G e 14H). Omonimi verificati in simulazione. |
 
 ## Comandi vocali
 
@@ -86,7 +91,7 @@ pannello, schemi registrati e gestori Python in un ambiente simulato.
 | Servizio e dicitura | Invii | Pannello | Senza YAML | Evidenza o limite |
 |---|---:|---|---|---|
 | `list_rooms` · Elenca le stanze Alexa | 2 | Report | Risposta | — |
-| `build_room_membership_editor` · Rivedi i dispositivi nella stanza | 2 | Report | Risposta | In 14G prepara aggiunta, rimozione o spostamento dal modulo dispositivo. |
+| `build_room_membership_editor` · Rivedi i dispositivi nella stanza | 2 | Report | Risposta | 14G e 14H, aggiunta, rimozione o spostamento. In 14H ricerca della stanza nel modulo. |
 | `build_room_assignment_editor` · Assegna i dispositivi alle stanze | 2 | Report | Risposta | — |
 | `build_room_sync_plan` · Prepara l'allineamento delle stanze / Prepara la pulizia dei dispositivi esterni | 4 | Report | Risposta | Verificate entrambe le configurazioni, inclusa quella per gli esterni. |
 | `sync_rooms_from_ha_areas` · Allinea le stanze con Home Assistant | 2 | Prova | Risposta | Campo accettato ma assente dal modulo HA — `ignore_path`. |
@@ -151,11 +156,11 @@ pannello, schemi registrati e gestori Python in un ambiente simulato.
 | `build_autofix_plan` · Prepara le correzioni automatiche | 2 | Report | Risposta | — |
 | `apply_autofix_plan` · Applica le correzioni selezionate | 2 | Prova | Risposta | — |
 | `rollback_apply_report` · Ripristina le modifiche applicate | 2 | Prova | Risposta | In assenza di selezione simula il ripristino dell’ultimo report di riparazione. |
-| `rename_endpoint` · Rinomina il dispositivo Alexa | indiretto | Coda | Risposta | 14G, modifica e ripristino del nome verificati sullo stesso dispositivo. |
+| `rename_endpoint` · Rinomina il dispositivo Alexa | indiretto | Coda | Risposta | 14G e 14H, modifica e ripristino del nome verificati sullo stesso dispositivo. |
 | `rename_group` · Rinomina il gruppo Alexa | indiretto | Coda | Risposta | In 14E anteprima autenticata, conferma e rilettura con Alexa simulata. |
 | `delete_group` · Rimuovi la stanza Alexa | indiretto | Prova | Risposta | Si può simulare. L’esecuzione da pannello è vietata. |
-| `add_endpoint_to_group` · Aggiungi il dispositivo alla stanza | indiretto | Coda | Risposta | 14G, aggiunta diretta e prima parte dello spostamento verificate su Alexa. |
-| `remove_endpoint_from_group` · Togli il dispositivo dalla stanza | indiretto | Coda | Risposta | 14G, rimozione singola e seconda parte dello spostamento verificate su Alexa. |
+| `add_endpoint_to_group` · Aggiungi il dispositivo alla stanza | indiretto | Coda | Risposta | 14G e 14H, aggiunta diretta e prima parte dello spostamento verificate su Alexa. |
+| `remove_endpoint_from_group` · Togli il dispositivo dalla stanza | indiretto | Coda | Risposta | 14G e 14H, rimozione singola e seconda parte dello spostamento verificate su Alexa. |
 | `delete_endpoint` · Rimuovi il dispositivo da Alexa | rifiutato | Escluso | Rifiuto | La scheda rimanda ai piani. La richiesta diretta del pannello è vietata. Campo accettato ma assente dal modulo HA — `output_dir`. |
 
 ## Controller interno

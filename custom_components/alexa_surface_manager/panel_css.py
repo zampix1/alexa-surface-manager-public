@@ -559,6 +559,16 @@ PANEL_CSS = """    :root {
     #device-review.verified { border-color: var(--ok); }
     #device-result { margin-bottom: 12px; }
     #device-hint { white-space: pre-line; }
+    .device-filter { align-items: end; grid-template-columns: minmax(0, 1fr) auto; }
+    .device-filter .device-toggle { display: flex; align-items: center; gap: 8px; min-height: 42px; cursor: pointer; }
+    .device-toggle input { width: 18px; min-height: 18px; margin: 0; accent-color: var(--accent); }
+    #device-duplicate-count { border-radius: 12px; background: var(--panel-2); padding: 2px 9px; }
+    .device-pages { margin: 10px 0; }
+    #device-duplicate-info { color: var(--warn); margin: 8px 0; }
+    @media (max-width: 620px) {
+      .device-filter { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+      .device-pages { margin-top: 0; }
+    }
     @media (max-width: 540px) {
       #group-rename-form label, #group-rename-form button { flex-basis: 100%; }
     }

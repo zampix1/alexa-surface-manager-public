@@ -30,6 +30,12 @@ scompaiono subito. Se restano attivi, verifica se hai dichiarato ASM anche in
 Apri **Risolvi → Gestisci un dispositivo Alexa**. Premi **Aggiorna elenco**,
 cerca per nome o stanza e scegli il dispositivo. Verifica le stanze attuali.
 
+La ricerca copre tutte le pagine. Puoi incollare l’ID completo dell’entità
+HA o cercare per alias e produttore. Se vedi due nomi uguali, seleziona
+**Solo nomi duplicati** e confronta le entità e le stanze. Rinomina solo
+la voce che riconosci. Se è disabilitata, distingui i nomi nell’app Alexa
+e aggiorna l’elenco. Vedi la [guida ai duplicati](VERIFICA_PANNELLO_IT.md#fase-14h).
+
 | Obiettivo | Operazione |
 |---|---|
 | Cambiare il nome che usa Alexa | **Rinomina su Alexa**. Scrivi un nome libero. |

@@ -64,6 +64,13 @@ invariati. Nello spostamento il pannello prepara due azioni. Prima di
 eseguire la rimozione, il servizio verifica di nuovo che il dispositivo
 sia presente sia nella stanza iniziale sia nella destinazione.
 
+Per gli inventari estesi il pannello usa una lettura amministrativa
+di `panel-data` con `inventory_page` (da zero), `file` e `revision`.
+Ogni risposta contiene al massimo 250 righe per elenco. Il pannello
+verifica la revisione, le identità mascherate e le appartenenze prima
+di consentire le modifiche. I filtri restano nel browser. Questa lettura
+non aggiunge servizi HA e non richiama Alexa per ogni pagina.
+
 Le chiamate dirette usano i campi del singolo servizio. Le voci **Gate reale**
 descrivono questi requisiti aggiuntivi. I pulsanti del pannello che producono
 anteprime di file o ripristini restano limitati alla simulazione.

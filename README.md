@@ -28,7 +28,11 @@ or remove. **Prepara la modifica** opens a review of just that change.
 Check the names and both rooms before confirming. A move adds the destination
 and verifies membership before dropping the source. Removing from a room
 keeps the device on Alexa. Home Assistant areas and entity IDs stay unchanged.
-See the [device walkthrough](docs/VERIFICA_PANNELLO_IT.md#fase-14g).
+Search across the entire inventory by name, alias, room, manufacturer or
+HA entity ID. Results appear 50 at a time. **Solo nomi duplicati** shows
+devices that share a name or alias. Check the entity and room, then rename
+one device at a time. Ambiguous choices are disabled. See the
+[device walkthrough](docs/VERIFICA_PANNELLO_IT.md#fase-14h).
 
 **Rename an Alexa group.** Choose **Risolvi → Rinomina un gruppo Alexa**.
 Select the group, enter the new name and choose **Prepara la rinomina**.
