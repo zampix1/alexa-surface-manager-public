@@ -23,7 +23,7 @@ from alexapy import AlexaAPI, AlexaLogin
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from .panel_evidence import guard_panel_account, guard_panel_target, record_panel_report
+from .panel_evidence import PanelRejected, expected_group_mask, guard_panel_account, guard_panel_target, record_panel_report
 
 
 DOMAINS = (
@@ -66,6 +66,50 @@ ENDPOINT_RE = re.compile(rf"(?:{'|'.join(DOMAINS)})#[^\s]+$")
 def normalize_group_name(value: str) -> str:
     """Use the same identity for name collision and per-apply attempt guards."""
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def validate_group_rename(current_name: str, new_name: str) -> None:
+    """Keep selectors exact and reject cosmetic no-ops before proposing a rename."""
+    for name in (current_name, new_name):
+        validate_selector_text(name)
+        if name != name.strip() or any(unicodedata.category(c) == "Cc" for c in name):
+            raise ValueError("Invalid group name")
+    if normalize_group_name(current_name) == normalize_group_name(new_name):
+        raise ValueError("Unchanged group name")
+
+
+def check_group_rename(inventory: dict[str, Any], current: str, new: str, mask: str) -> None:
+    """Resolve the selected group on a complete read, including normalized collisions."""
+    try:
+        validate_group_rename(current, new)
+    except ValueError:
+        raise PanelRejected("invalid_group_rename") from None
+    status = inventory.get("query_status") or {}
+    query = status.get("device_groups") or {}
+    groups = inventory.get("groups")
+    if (query.get("ok") is not True or query.get("errors") or query.get("status") != 200
+            or status.get("device_groups_complete") is not True
+            or status.get("device_groups_next_token_present") is not False
+            or not isinstance(groups, list) or len(groups) != (inventory.get("counts") or {}).get("groups")):
+        raise PanelRejected("group_inventory_incomplete")
+    seen = set()
+    matches = []
+    current_key, new_key = normalize_group_name(current), normalize_group_name(new)
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("group_id"), str):
+            raise PanelRejected("group_inventory_incomplete")
+        identity = stable_mask(group["group_id"])
+        name = group.get("name")
+        if not identity or identity in seen or not isinstance(name, str) or not name.strip():
+            raise PanelRejected("group_inventory_incomplete")
+        seen.add(identity)
+        key = normalize_group_name(name)
+        if key == current_key:
+            matches.append((identity, name))
+        if key == new_key:
+            raise PanelRejected("group_name_taken")
+    if matches != [(mask, current)]:
+        raise PanelRejected("group_selection_changed")
 
 
 def _require_complete_creation_inventory(inventory: dict[str, Any]) -> None:
@@ -778,6 +822,8 @@ class AlexaCloudClient:
         """Rename an Alexa DeviceGroup or return a dry-run report."""
         self._validate_group_selector(group_selector)
         inventory = await self.async_fetch_inventory_fresh()
+        if mask := expected_group_mask():
+            check_group_rename(inventory, expected_current_name or "", new_name, mask)
         groups = self._select_groups(inventory, group_selector)
         if len(groups) != 1:
             raise HomeAssistantError(f"Expected one group match, found {len(groups)}")
@@ -787,7 +833,8 @@ class AlexaCloudClient:
         duplicates = [
             row
             for row in inventory["groups"]
-            if row.get("group_id") != group.get("group_id") and row.get("name") == new_name
+            if row.get("group_id") != group.get("group_id")
+            and normalize_group_name(str(row.get("name") or "")) == normalize_group_name(new_name)
         ]
         if duplicates:
             raise HomeAssistantError(f"Alexa group {new_name!r} already exists")

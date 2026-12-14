@@ -90,6 +90,7 @@ _MID = """  </style>
       </div>
     </section>
     <section id="safe-apply-guide" class="safe-apply-guide" data-views="actions">
+      <button id="open-group-rename" type="button">Rinomina un gruppo Alexa</button>
       <details class="review-guide">
       <summary>Applica modifiche in sicurezza</summary>
       <p class="guide-intro">Non serve fidarsi al buio: prima vedi cosa cambierebbe, poi confermi in modo esplicito.</p>
@@ -105,6 +106,17 @@ _MID = """  </style>
     <section id="voice-ready-overview" class="voice-overview" data-views="all"></section>
     <section id="dashboard-focus" class="dashboard-focus" data-views="all"></section>
     <section id="metrics" class="metrics" data-views="all"></section>
+    <section id="group-rename" class="action-panel" data-views="rooms" aria-labelledby="group-rename-title">
+      <h2 id="group-rename-title">Rinomina un gruppo Alexa</h2>
+      <p class="muted">Cambia il nome usato nei comandi vocali. I dispositivi nel gruppo e le aree di Home Assistant restano invariati.</p>
+      <form id="group-rename-form">
+        <label>Gruppo Alexa<select id="group-rename-source" required></select></label>
+        <label>Nuovo nome<input id="group-rename-name" type="text" autocomplete="off" required></label>
+        <button id="group-rename-submit" class="primary" type="submit">Prepara la rinomina</button>
+        <button id="group-rename-refresh" type="button">Aggiorna gruppi</button>
+      </form>
+      <p id="group-rename-hint" class="muted" role="status" aria-live="polite"></p>
+    </section>
     <section id="resolve-groups" class="resolve-groups" data-views="actions rooms yaml native"></section>
     <section id="workbench" class="workbench" data-views="all"></section>
     <section id="advanced-tools" class="advanced-tools" data-views="tools all">
@@ -228,13 +240,13 @@ _MID = """  </style>
         <section id="plan-summary" class="metrics"></section>
         <div class="filters" id="plan-filters"></div>
         <div class="queue-panel">
+        <p id="group-rename-review" role="status" hidden></p>
         <div class="toolbar">
           <button id="queue-select-visible">Seleziona visibili</button>
           <button id="queue-clear">Svuota coda</button>
           <button id="queue-build-approved-yaml-plan">Approva piano esposizione</button>
           <button id="queue-build-approved-policy-plan">Approva regole</button>
-          <span class="badge-mode badge-dryrun">anteprima</span>
-          <button id="queue-dry-run">Anteprima coda</button>
+          <button id="queue-dry-run" class="primary">Anteprima coda</button>
         </div>
         <details class="execute-controls" id="execute-controls">
           <summary>Apri i controlli di modifica</summary>

@@ -29,7 +29,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import discovery
 from homeassistant.helpers import entity_registry as er
 
-from .client import AlexaCloudClient, normalize_group_name, public_endpoint, public_group, public_member
+from .client import AlexaCloudClient, check_group_rename, normalize_group_name, public_endpoint, public_group, public_member
+from .panel_evidence import PanelRejected
 from .const import (
     CONF_ACCOUNT,
     CONF_IGNORE_PATH,
@@ -4394,6 +4395,7 @@ def _master_feature_create_plan_report(
 def _rename_advisor_report(
     inventory: dict[str, Any],
     *,
+    group_rename: dict[str, str] | None = None,
     manufacturer: str,
     include_external: bool,
     entity_registry: Any | None = None,
@@ -4467,28 +4469,46 @@ def _rename_advisor_report(
             }
         )
 
-    groups_by_name: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    if group_rename:
+        check_group_rename(inventory, group_rename["name"], group_rename["new_name"], group_rename["group_id_masked"])
+    groups_by_name: dict[str, int] = defaultdict(int)
     for group in inventory.get("groups", []):
         if isinstance(group, dict):
-            groups_by_name[str(group.get("name") or "").casefold()].append(group)
+            groups_by_name[normalize_group_name(str(group.get("name") or ""))] += 1
     for group in inventory.get("groups", []):
         if not isinstance(group, dict):
             continue
         name = str(group.get("name") or "")
         warnings = []
-        if len(groups_by_name[name.casefold()]) > 1:
+        if groups_by_name[normalize_group_name(name)] > 1:
             warnings.append("duplicate_group_name")
         if "_" in name or any(_looks_like_hex_token(part) for part in name.casefold().replace("_", " ").split()):
             warnings.append("technical_group_name")
-        if not warnings:
+        selected = bool(group_rename and name == group_rename["name"])
+        if not warnings and not selected:
             continue
+        suggestion = group_rename["new_name"] if selected else _title_from_slug(name)
+        actions = []
+        if selected or (not group_rename and "duplicate_group_name" not in warnings):
+            try:
+                if not selected:
+                    check_group_rename(inventory, name, suggestion, group.get("group_id_masked"))
+            except PanelRejected:
+                suggestion = ""
+            else:
+                actions.append({
+                    "service": SERVICE_RENAME_GROUP,
+                    "status": "manual_review",
+                    "review_reason": "rename_group_requires_manual_review",
+                    "data": {"group_name": name, "expected_current_name": name, "new_name": suggestion},
+                })
         group_rows.append(
             {
                 "group": public_group(group),
                 "name": name,
                 "warnings": sorted(set(warnings)),
-                "suggested_name": _title_from_slug(name),
-                "suggested_actions": [],
+                "suggested_name": suggestion if actions else "",
+                "suggested_actions": actions,
             }
         )
 
@@ -4503,7 +4523,7 @@ def _rename_advisor_report(
         "counts": {
             "endpoint_rows": len(endpoint_rows),
             "group_rows": len(group_rows),
-            "suggested_actions": sum(len(row.get("suggested_actions") or []) for row in endpoint_rows),
+            "suggested_actions": sum(len(row["suggested_actions"]) for row in [*endpoint_rows, *group_rows]),
             "warnings": dict(sorted(warning_counts.items())),
         },
         "endpoint_rows": sorted(endpoint_rows, key=lambda row: str(row.get("name") or "").casefold()),

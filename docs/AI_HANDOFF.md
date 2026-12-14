@@ -27,8 +27,8 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14D run on Windows with Python 3.13 passed 929 tests with 8 skips
-(874 integration cases and 63 repository cases). Seven require non-distributed
+The phase 14E run on Windows with Python 3.13 passed 941 tests with 8 skips
+(886 integration cases and 63 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -151,19 +151,33 @@ and group identities, names, memberships and hierarchy. Restored panel
 options, removed test files and checked the original reports and installed
 files by digest. No device commands or voice tests were involved.
 
-**Open finding ASM-026.** The advisor does not generate a queueable
-group rename. Service 39 labels the explicit proposal
-`unsupported_or_not_implemented` despite a successful execution. Add a
-reviewable group rename proposal, correct the reason and test the visible
-controls from proposal to readback without preparing an input file.
-Keep the preview, revision, target and execution checks intact.
+## Phase 14E · ASM-026 fixed
+
+The [group rename form](VERIFICA_PANNELLO_IT.md#fase-14e) sends the selected
+group name, masked identity and proposed name to the panel action route.
+The advisor reads the inventory again and creates a manual proposal. Review
+uses the original queue, plan revision and single-use preview. Keep this
+input scoped to the advisor request. The 60 service schemas are unchanged.
+The separate autofix planner marks a valid group rename for manual review.
+Automatic application skips it. Invalid or revoked proposals are blocked.
+
+Verified the installed package against 51 hashes, checked the HA configuration
+and rechecked 60 registered services and 19 diagnostics. Ran the installed
+panel buttons with authenticated AMP through preview, checked the report
+revision, cleared the queue and observed HTTP 409 for a name collision.
+The original inventory structure, reports and options were preserved.
+The 14E test made no Alexa writes. Chrome tests at 1366 and 380 pixels
+used simulated cloud data with real panel handlers. Verified cancellation,
+one confirmed rename per run, readback by identity and empty queue on reload.
+The [matrix](MATRICE_SERVIZI_14A_IT.md#fase-14e) records these boundaries.
 
 ## Before distribution
 
-1. Resolve ASM-026 and test the other three queue operations on dedicated
+1. Test the other three queue operations on dedicated
    test endpoints with explicit authorization. Verify endpoint renaming,
    membership addition, removal and restoration in fresh inventories.
-   Simulations include expired tickets and changed cloud IDs.
+   Simulations include expired tickets and changed cloud IDs. A live
+   write from the new group form would require a separate authorized target.
 2. Test generated light templates with the required scripts or compatible
    Matter hardware. Verify recovery from power loss and state readback.
 3. Recheck ambiguous area plans, roomless and retired endpoints, Echo context,

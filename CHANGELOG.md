@@ -52,6 +52,16 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14E group rename proposals
+
+- Fixed ASM-026. Prepare a group rename in **Risolvi** and review the old
+  and new names in the queue. Technical names can also produce a suggestion.
+  The autofix planner retains mandatory manual review and blocks invalid
+  proposals. Automatic application skips group renames.
+- Recheck availability, group identity and inventory completeness. Verify
+  the name on the same group after execution. The [test matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14e)
+  separates authenticated previews from simulated writes.
+
 ### Phase 14D live Alexa group test
 
 - Created an empty group with a reviewed repair plan. Ran the panel queue

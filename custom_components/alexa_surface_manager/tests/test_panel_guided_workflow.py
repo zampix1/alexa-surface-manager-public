@@ -518,7 +518,8 @@ class PanelObservationMetadata(unittest.TestCase):
         functions = [node for node in source.body if isinstance(node, ast.FunctionDef) and node.name in {"_load_panel_data", "_latest_report", "_read_json", "_limit_section"}]
         ns = {"Path": Path, "Any": object, "json": json, "MAX_PANEL_ROWS": 250,
               "PANEL_REPORTS": {"start_discovery": ()}, "_report_history": lambda *_: [],
-              "revision": lambda _: "test", "SERVICE_EXPORT_REPORT": "export_report"}
+              "revision": lambda _: "test", "SERVICE_EXPORT_REPORT": "export_report",
+              "INVENTORY_REPORT_PREFIX": "inventory"}
         exec(compile(ast.Module(body=functions, type_ignores=[]), "panel-observation", "exec"), ns)
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "start_discovery_20261020_120000.json").write_text(json.dumps({"status": "failed", "execute": True, "ok": False, "errors": ["synthetic failure"], "response_body": "do not export"}), encoding="utf-8")

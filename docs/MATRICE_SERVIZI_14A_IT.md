@@ -1,9 +1,10 @@
-# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–14D
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–14E
 
 **14 dicembre 2026 · Candidato `0.1.0-beta.1` · Matrice cumulativa.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
 autenticata. Tutti i 51 file installati corrispondevano al pacchetto controllato.
-La [fase 14D](#fase-14d) aggiunge una prova mirata su un gruppo Alexa vuoto.
+La [fase 14E](#fase-14e) verifica la proposta di rinomina dai pulsanti.
+La [fase 14D](#fase-14d) documenta la scrittura su un gruppo Alexa vuoto.
 La [fase 14C](#fase-14c) documenta il collaudo completo del 12 dicembre.
 Il [confronto con la 14A](#rilievi)
 riassume i sei casi riprodotti su `caf3278` e verificati dopo la correzione.
@@ -31,6 +32,23 @@ Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
 non replica i dispositivi della casa. Non usare un suo piano per ripulire
 un account condiviso.
 
+## Fase 14E
+
+**ASM-026 corretto.** Il servizio 60 produce una proposta per la coda
+partendo dal gruppo e dal nome scelti nel pannello. Il 43 richiede ancora
+un'anteprima valida e la conferma. Nessun campo aggiunto ai moduli HA.
+
+| Ambiente | Prova | Riscontro |
+|---|---|---|
+| Seconda istanza HA, AMP autenticato | Pulsanti del pannello installato, inventario 01, proposta 60 e anteprima 43 | Tre risposte HTTP 200. Un solo gruppo individuato, report `DRY_RUN` riletto e coda svuotata. Una proposta con nome occupato è stata respinta dall'API con HTTP 409. |
+| Stessa istanza dopo la prova | Altra lettura 01 e confronto con la prima | Nessuna esecuzione su Alexa in 14E. Identificativi, nomi, appartenenze e gerarchia invariati. |
+| Chrome con dati sintetici | Percorso completo a 1366 e 380 pixel, compreso annullamento | Zero scritture prima della conferma. Una sola rinomina simulata per prova, seguita dalla rilettura dello stesso gruppo con il nuovo nome. |
+| Test locali | Piani 39 e 40, suggeritore 60 e coda 43 | Revisione manuale, nessuna applicazione automatica. Bloccati nomi occupati, piani superati, identità cambiate, proposte revocate o duplicate e inventari incompleti. |
+
+Il nuovo percorso completo con scrittura è stato verificato con Alexa
+simulata. La scrittura reale in 14D partiva da un input predisposto a mano.
+Vedi la [procedura nel pannello](VERIFICA_PANNELLO_IT.md#fase-14e).
+
 ## Fase 14D
 
 Il 14 dicembre sono stati richiamati 01, 02, 37, 38, 39, 43 e 44.
@@ -50,8 +68,8 @@ e gerarchia di tutti i gruppi preesistenti. I dati iniziali e finali
 coincidono. Ripristinate le opzioni del pannello e verificate le impronte
 dei report originali. L'eliminazione è un'azione separata dal ripristino 41.
 
-**ASM-026 · Aperto.** Il servizio 39 classifica la proposta di rinomina
-come `unsupported_or_not_implemented`, benché la coda la esegua.
+**ASM-026 · Rilevato in 14D e corretto in 14E.** Il servizio 39 classificava
+la proposta come `unsupported_or_not_implemented`, benché la coda la eseguisse.
 La [verifica del pannello](VERIFICA_PANNELLO_IT.md#fase-14d) descrive
 il percorso provato e il limite nella generazione della proposta.
 
@@ -183,7 +201,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | 36 | `build_room_assignment_editor` | `domains`, `manufacturer`, `include_external`, `ignore_path`, `output_dir` | Stanze Alexa e registri HA | 200 | Analisi | Separa le entità mancanti dai dispositivi senza stanza. |
 | 37 | `build_repair_plan` | `physical_changes`, `domains`, `manufacturer`, `include_snapshot`, `output_dir` | Inventario senza snapshot e piani distinti per HA e Alexa | 200 | Piano | Piano ordinario e piano HA per una sola area (ASM-025). In 14D una sola azione `create_alexa_group` per 38. |
 | 38 | `apply_repair_plan` | `expected_source_hash`, `plan_path`, `report_path`, `sections`, `max_actions`, `allow_delete`, `execute`, `confirm`, `output_dir` | Piano dedicato 37, sezione `physical_changes` e impronta | 200 | Scrittura HA e Alexa | Creato un piano HA e assegnata una sola area. Ripetizione senza modifiche. Impronta errata respinta con 400. In 14D creato e riletto un gruppo Alexa vuoto dopo l'anteprima. |
-| 39 | `build_autofix_plan` | `plan_path`, `report_path`, `include_delete_groups`, `output_dir` | Piano 37, piano sintetico e proposta manuale di rinomina in 14D | 200 | Piano | Eliminazioni bloccate. Rinomina in revisione manuale con motivazione errata (ASM-026), eseguita tramite 43. |
+| 39 | `build_autofix_plan` | `plan_path`, `report_path`, `include_delete_groups`, `output_dir` | Piano 37, piano sintetico e proposta manuale di rinomina in 14D | 200 | Piano | Eliminazioni bloccate. In 14E i test locali confermano la revisione manuale delle rinomine valide e il blocco di quelle non valide (ASM-026). |
 | 40 | `apply_autofix_plan` | `plan_path`, `report_path`, `include_manual_review`, `allow_delete_groups`, `max_actions`, `execute`, `confirm`, `output_dir` | Due piani 39, limite di un'azione | 200 | Anteprima | Zero azioni sul piano bloccato, una rinomina simulata sul sintetico. Zero applicazioni. |
 | 41 | `rollback_apply_report` | `plan_path`, `report_path`, `sections`, `max_actions`, `execute`, `output_dir` | Anteprima di rinomina e report di esecuzione dell’assegnazione 50 | 200 | Ripristino HA | Ripristinata l’area precedente tramite il report di 50. Tentativo ripetuto e fonte di sola anteprima ignorati. |
 
@@ -192,7 +210,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
 | 42 | `rename_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `new_name`, `expected_current_name`, `execute`, `allow_multiple`, `output_dir` | Dispositivo univoco, produttore e nome attuale verificati | 200 | Anteprima | Una riga `DRY_RUN`. Nome invariato al confronto finale. |
-| 43 | `rename_group` | `group_name`, `group_id`, `new_name`, `expected_current_name`, `execute`, `output_dir` | Gruppo temporaneo univoco, nome attuale verificato e proposta manuale | 200 | Rinomina Alexa | In 14D coda del pannello con anteprima e conferma. Nuovo nome e stesso identificativo nell'inventario aggiornato. |
+| 43 | `rename_group` | `group_name`, `group_id`, `new_name`, `expected_current_name`, `execute`, `output_dir` | Gruppo temporaneo in 14D e proposta dal pannello in 14E | 200 | Rinomina Alexa | In 14D rinomina reale con lo stesso identificativo dopo la rilettura. In 14E anteprima autenticata dai pulsanti ed esecuzione completa con Alexa simulata. |
 | 44 | `delete_group` | `group_name`, `group_id`, `expected_current_name`, `execute`, `confirm`, `output_dir` | Gruppo con membri in 14C e gruppo temporaneo vuoto in 14D | 200 | Eliminazione Alexa | `SKIPPED` con `group_not_empty` sul primo. Sul secondo anteprima e conferma via servizio HA. Assenza verificata in due inventari. |
 | 45 | `add_endpoint_to_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Dispositivo e gruppo di cui non è membro | 200 | Anteprima | Un'aggiunta simulata, appartenenze invariate. |
 | 46 | `remove_endpoint_from_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Appartenenza riscontrata nel catalogo | 200 | Anteprima | Una rimozione simulata, appartenenze invariate. |
@@ -219,7 +237,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
 | 59 | `control_master_light` | `master_entity`, `power_entity`, `feature_entity`, `operation`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `execute`, `confirm` | Tre stati virtuali, prima senza policy e poi con abbinamento valido | 400 | Blocco previsto | Evento `failed` con istruzioni specifiche per `semantic_policy_missing` e `feature_must_be_registered_matter_light`. Nessun nodo Matter. ASM-019. |
-| 60 | `build_rename_advisor` | `manufacturer`, `include_external`, `output_dir` | Due letture, con e senza dispositivi esterni | 200 | Nessun candidato | Nessuna rinomina proposta in entrambi i casi. Manca una prova positiva su un nome problematico. |
+| 60 | `build_rename_advisor` | `manufacturer`, `include_external`, `output_dir` | Letture con e senza dispositivi esterni, poi scelta esplicita di un gruppo dal pannello | 200 | Proposta | In 14E una rinomina verificata in anteprima con 43. Nome occupato respinto con 409. Suggerimento per un nome tecnico verificato con dati sintetici. |
 
 ## Rilievi
 

@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from homeassistant.core import HomeAssistant, ServiceCall
 
-from .report_helpers import _read_json_path
+from .client import validate_group_rename, validate_selector_text
 from .const import (
     DOMAIN,
     EVENT_REPORT,
@@ -31,7 +31,10 @@ from .const import (
     SERVICE_DELETE_GROUP,
     SERVICE_REMOVE_ENDPOINT_FROM_GROUP,
     SERVICE_RENAME_ENDPOINT,
+    SERVICE_RENAME_GROUP,
 )
+from .report_helpers import _read_json_path
+from .yaml_plans import yaml_action_blocked
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,27 @@ class PlanningHandlerContext:
     complex_device_policy_report: Callable[[dict[str, Any]], dict[str, Any]]
     annotate_action: Callable[[dict[str, Any]], dict[str, Any]]
     bucket_annotated_action: Callable[..., None]
+
+
+def _group_rename_block(data: Any, *sources: dict[str, Any]) -> str | None:
+    """Keep source vetoes when flattening findings into panel proposals."""
+    if any(yaml_action_blocked(source) for source in sources):
+        return "rename_group_source_blocked"
+    allowed = {"group_name", "group_id", "expected_current_name", "new_name", "execute"}
+    if not isinstance(data, dict) or data.keys() - allowed or data.get("execute", False) is not False:
+        return "invalid_group_rename"
+    try:
+        current = data["expected_current_name"]
+        validate_group_rename(current, data["new_name"])
+        if "group_id" in data:
+            validate_selector_text(data["group_id"])
+        elif "group_name" not in data:
+            return "invalid_group_rename"
+        if "group_name" in data and data["group_name"] != current:
+            return "invalid_group_rename"
+    except (KeyError, ValueError):
+        return "invalid_group_rename"
+    return None
 
 
 async def build_autofix_plan(hass: HomeAssistant, ctx: PlanningHandlerContext, call: ServiceCall) -> None:
@@ -90,6 +114,19 @@ async def build_autofix_plan(hass: HomeAssistant, ctx: PlanningHandlerContext, c
                     "config/entity_registry/update",
                 }:
                     ctx.bucket_annotated_action(ctx.annotate_action(entry), safe_actions, manual_review_actions, blocked_actions)
+                elif service == SERVICE_RENAME_GROUP:
+                    # Even a low-risk selector requires individual queue review.
+                    annotated = ctx.annotate_action(entry)
+                    blocked = _group_rename_block(entry["data"], repair_plan, row, action)
+                    if blocked:
+                        blocked_actions.append({
+                            **annotated, "blocked_reason": blocked,
+                            "risk_level": "blocked", "risk_reasons": [blocked],
+                        })
+                    else:
+                        manual_review_actions.append(
+                            {**annotated, "review_reason": "rename_group_requires_manual_review"}
+                        )
                 elif service in {SERVICE_DELETE_ENDPOINT, SERVICE_DELETE_GROUP}:
                     blocked_actions.append({**ctx.annotate_action(entry), "blocked_reason": "delete_requires_explicit_service"})
                 else:

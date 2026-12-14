@@ -1,8 +1,36 @@
 # Revisione del pannello prima della beta
 
 **Aggiornamento del 14 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–14D includono un collaudo su una seconda istanza
+dati sintetici. Le fasi 11–14E includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14E
+
+### Come rinominare un gruppo
+
+1. Apri **Risolvi → Rinomina un gruppo Alexa**. Il modulo si trova in
+   **Stanze**. Se l'elenco manca o è datato, premi **Aggiorna gruppi**.
+2. Scegli il gruppo, scrivi il nuovo nome e premi **Prepara la rinomina**.
+   L'operazione controlla l'identità sul catalogo e prepara una proposta.
+   Se ci sono azioni in coda, rivedile prima di proseguire.
+3. Controlla il passaggio dal vecchio al nuovo nome e premi **Anteprima coda**.
+   La modifica riguarda il nome del gruppo su Alexa. I membri e le aree HA
+   restano invariati. Puoi ancora annullare o svuotare la coda.
+4. Con l'anteprima valida, apri i controlli, scrivi `EXECUTE` e premi
+   **Applica le modifiche in coda**. Rivedi la lista e conferma.
+5. Attendi **Rinomina verificata su Alexa**. Il pannello confronta il nome
+   e l'identificativo con un nuovo inventario. Se il risultato è incerto,
+   aggiorna i gruppi e verifica prima di riprovare.
+
+**ASM-026 corretto.** Il suggeritore può anche preparare una proposta per
+un nome tecnico univoco. I duplicati richiedono una verifica manuale.
+Il servizio 39 classifica le rinomine valide tra quelle da riesaminare.
+L'applicazione automatica 40 le salta.
+
+Su una seconda istanza HA abbiamo provato i pulsanti fino all'anteprima
+con AMP autenticato. Per la conferma, l'annullamento e la rilettura
+automatica abbiamo usato il pannello in Chrome con un catalogo sintetico.
+La [matrice](MATRICE_SERVIZI_14A_IT.md#fase-14e) separa i risultati.
 
 ## Fase 14D
 
@@ -20,13 +48,10 @@ di Alexa ha confermato il nuovo nome e l'identificativo invariato.
 Il servizio 44 ha poi eliminato il gruppo vuoto. La
 [matrice](MATRICE_SERVIZI_14A_IT.md#fase-14d) riporta i controlli finali.
 
-**ASM-026 · Proposta e motivazione da correggere.** Il suggeritore può
-segnalare un problema nel nome di un gruppo senza fornire una rinomina
-da accodare. Il piano 39 indica `unsupported_or_not_implemented` anche
-per una rinomina eseguibile. Occorre permettere di proporre il nuovo
-nome dal pannello e indicare che serve una revisione manuale. Ripetere
-il percorso dai pulsanti, senza predisporre l'input, prima di considerare
-verificata l'intera procedura dall'interfaccia.
+In questa versione il suggeritore segnalava il problema senza produrre
+una rinomina da accodare. Il piano 39 indicava
+`unsupported_or_not_implemented` anche per una rinomina eseguibile.
+La [fase 14E](#fase-14e) corregge entrambi i problemi.
 
 ## Fase 14C · Coda, conferme e ripristini
 

@@ -408,8 +408,11 @@ def _other(c: _Collector, key: str, report: dict) -> None:
         # Device warnings cannot account for a file/parser error.
         row_evidence = evidence if field in {"warnings", "stale_entries", "suggested_new_entries"} else 0
         c.check_count(key, counts.get(field), len(values) + row_evidence, field)
-    for field in ("needs_fix", "review", "endpoint_rows", "group_rows"):
+    for field in ("needs_fix", "review", "endpoint_rows"):
         c.check_count(key, counts.get(field), evidence, field)
+    # An operator may propose a rename even if the group has no name warning.
+    c.check_count(key, counts.get("group_rows"),
+                  sum(isinstance(row, dict) for row in _list(report.get("group_rows"))), "group_rows")
     c.check_count(key, counts.get("next_actions"),
                   sum(len(_list(row.get("next_actions"))) for row in rows if isinstance(row, dict)), "next_actions")
     if report.get("ok") is False and not any(

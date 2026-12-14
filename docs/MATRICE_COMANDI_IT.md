@@ -3,7 +3,11 @@
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
 Per le chiamate dirette di Home Assistant consulta la
-[matrice dei 60 servizi aggiornata alla fase 14D](MATRICE_SERVIZI_14A_IT.md).
+[matrice dei 60 servizi aggiornata alla fase 14E](MATRICE_SERVIZI_14A_IT.md).
+In **Risolvi → Rinomina un gruppo Alexa** puoi scegliere il gruppo e
+preparare una rinomina da verificare in coda. La
+[procedura 14E](VERIFICA_PANNELLO_IT.md#fase-14e) descrive i controlli
+e la rilettura dopo la conferma.
 La [prova della coda su Alexa](VERIFICA_PANNELLO_IT.md#fase-14d) ha
 verificato la rinomina di un gruppo vuoto da una proposta manuale.
 La creazione e la rimozione sono passate dai servizi HA di ASM.
@@ -61,7 +65,7 @@ pannello, schemi registrati e gestori Python in un ambiente simulato.
 | `start_discovery` · Aggiorna i dispositivi rilevati da Alexa | 3 | Prova | Risposta | Due ingressi senza Skill ID bloccati. Solo il modulo compilato genera una simulazione. |
 | `diff_inventory` · Confronta due elenchi dispositivi | 2 | Report | Risposta | Con una sola versione il confronto è saltato. Con due è possibile. |
 | `build_post_discovery_drift` · Differenze dopo l'aggiornamento dispositivi | 2 | Report | Risposta | Ricalcolo dello storico. Non avvia una ricerca. |
-| `build_rename_advisor` · Suggerisci nomi più chiari | 2 | Report | Risposta | La navigazione alla fonte può nascondere le righe. |
+| `build_rename_advisor` · Suggerisci nomi più chiari | 2 | Report | Risposta | In 14E il modulo Stanze genera una proposta di gruppo direttamente accodabile. |
 
 ## Comandi vocali
 
@@ -143,7 +147,7 @@ pannello, schemi registrati e gestori Python in un ambiente simulato.
 | `apply_autofix_plan` · Applica le correzioni selezionate | 2 | Prova | Risposta | — |
 | `rollback_apply_report` · Ripristina le modifiche applicate | 2 | Prova | Risposta | In assenza di selezione simula il ripristino dell’ultimo report di riparazione. |
 | `rename_endpoint` · Rinomina il dispositivo Alexa | indiretto | Coda | Risposta | Campo accettato ma assente dal modulo HA — `output_dir`. |
-| `rename_group` · Rinomina la stanza Alexa | indiretto | Coda | Risposta | — |
+| `rename_group` · Rinomina il gruppo Alexa | indiretto | Coda | Risposta | In 14E anteprima autenticata, conferma e rilettura con Alexa simulata. |
 | `delete_group` · Rimuovi la stanza Alexa | indiretto | Prova | Risposta | Si può simulare. L’esecuzione da pannello è vietata. |
 | `add_endpoint_to_group` · Aggiungi il dispositivo alla stanza | indiretto | Coda | Risposta | Campo accettato ma assente dal modulo HA — `output_dir`. |
 | `remove_endpoint_from_group` · Togli il dispositivo dalla stanza | indiretto | Coda | Risposta | Campo accettato ma assente dal modulo HA — `output_dir`. |

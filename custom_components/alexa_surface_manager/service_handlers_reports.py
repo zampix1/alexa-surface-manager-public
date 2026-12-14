@@ -18,6 +18,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from .panel_evidence import requested_group_rename
 from .report_helpers import _latest_report_paths, _read_json_path
 from .const import (
     CONF_IGNORE_PATH,
@@ -161,7 +162,8 @@ async def audit_complex_devices(hass: HomeAssistant, ctx: ReportsHandlerContext,
 
 async def build_rename_advisor(hass: HomeAssistant, ctx: ReportsHandlerContext, call: ServiceCall) -> None:
     client = ctx.get_client(hass)
-    inventory = await client.async_fetch_inventory()
+    request = requested_group_rename()
+    inventory = await client.async_fetch_inventory_fresh() if request else await client.async_fetch_inventory()
     entity_registry = er.async_get(hass)
     device_registry = dr.async_get(hass)
     area_registry = ar.async_get(hass)
@@ -171,6 +173,7 @@ async def build_rename_advisor(hass: HomeAssistant, ctx: ReportsHandlerContext, 
         "generated_at": inventory["generated_at"],
         **ctx.rename_advisor_report(
             inventory,
+            group_rename=request,
             manufacturer=manufacturer,
             include_external=include_external,
             entity_registry=entity_registry,

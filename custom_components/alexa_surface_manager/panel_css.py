@@ -518,7 +518,7 @@ PANEL_CSS = """    :root {
     .file { color: var(--muted); margin: 8px 0 0; word-break: break-all; }
     input[type="text"], textarea {
       border: 1px solid var(--line);
-      background: #121212;
+      background: var(--panel-2);
       color: var(--text);
       border-radius: 6px;
       padding: 7px 10px;
@@ -539,6 +539,17 @@ PANEL_CSS = """    :root {
       margin: 12px 0;
     }
     .queue-panel input[type="text"] { width: 180px; }
+    #group-rename { scroll-margin-top: 80px; }
+    #group-rename h2, #group-rename-review { margin: 0 0 8px; font-size: 16px; }
+    #group-rename-review { overflow-wrap: anywhere; white-space: pre-line; font-weight: 600; }
+    #group-rename-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+    #group-rename-form label { display: grid; gap: 6px; flex: 1 1 220px; min-width: 0; }
+    #group-rename-form input, #group-rename-form select { min-width: 0; width: 100%; min-height: 40px; box-sizing: border-box; }
+    #group-rename-hint { margin-bottom: 0; }
+    #open-group-rename { margin-bottom: 10px; }
+    @media (max-width: 540px) {
+      #group-rename-form label, #group-rename-form button { flex-basis: 100%; }
+    }
     .execute-dialog {
       border: 1px solid var(--line);
       border-radius: 8px;

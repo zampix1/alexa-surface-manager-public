@@ -29,6 +29,8 @@ class PanelEvidence:
     file: str = ""
     report: dict[str, Any] | None = None
     ambiguous: bool = False
+    rename_request: dict[str, str] | None = None
+    expected_group_mask: str = ""
 
     def valid_preview(self) -> bool:
         report = self.report or {}
@@ -73,6 +75,17 @@ def guard_panel_account(identity: str) -> None:
     evidence = _current.get()
     if evidence and evidence.account and evidence.account != identity:
         raise PanelRejected("panel_account_changed")
+
+
+def requested_group_rename() -> dict[str, str] | None:
+    """Only the current advisor request can supply an operator-selected name."""
+    evidence = _current.get()
+    return evidence.rename_request if evidence and evidence.prefix == "build_rename_advisor" else None
+
+
+def expected_group_mask() -> str:
+    evidence = _current.get()
+    return evidence.expected_group_mask if evidence and evidence.prefix == "rename_group" else ""
 
 
 def guard_panel_target(

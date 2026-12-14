@@ -16,10 +16,16 @@ Queue execution requires a fresh proposal and a matching preview. We created
 an empty Alexa group, renamed it through the queue from a manually prepared
 proposal and deleted it through ASM. Two fresh inventories matched the
 original catalog. For endpoint renames and membership changes, we verified
-live previews and simulated execution. The [panel review](docs/VERIFICA_PANNELLO_IT.md#fase-14d)
-explains the remaining gap in generating group rename proposals.
+live previews and simulated execution.
 We also verified file writes, backup recovery, floor assignment and entity
 area rollback on the separate Home Assistant instance.
+
+**Rename an Alexa group.** Choose **Risolvi → Rinomina un gruppo Alexa**.
+Select the group, enter the new name and choose **Prepara la rinomina**.
+Review both names and run **Anteprima coda** before confirming. The panel
+checks the group identity again after execution. If verification fails,
+refresh the inventory before retrying. The [panel walkthrough](docs/VERIFICA_PANNELLO_IT.md#fase-14e)
+covers this flow and its test scope.
 
 **Upgrading direct service calls.** Regenerate the source reports and review
 the selection before applying changes. `build_approved_policy_plan` requires
