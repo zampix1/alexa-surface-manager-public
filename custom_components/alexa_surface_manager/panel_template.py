@@ -90,7 +90,38 @@ _MID = """  </style>
       </div>
     </section>
     <section id="safe-apply-guide" class="safe-apply-guide" data-views="actions">
-      <button id="open-group-rename" type="button">Rinomina un gruppo Alexa</button>
+      <div class="toolbar device-tools">
+        <button id="open-device-editor" class="primary" type="button" aria-expanded="false" aria-controls="device-editor">Gestisci un dispositivo Alexa</button>
+        <button id="open-group-rename" type="button">Rinomina un gruppo Alexa</button>
+      </div>
+      <div id="device-editor" class="action-panel" role="region" aria-labelledby="device-title" hidden>
+        <div class="toolbar">
+          <h2 id="device-title">Dispositivi Alexa</h2>
+          <button type="button" id="device-refresh">Aggiorna elenco</button>
+        </div>
+        <p class="muted">Modifica il nome o le stanze su Alexa. Gli ID, le aree e le automazioni di Home Assistant restano invariati.</p>
+        <form id="device-form">
+          <div class="device-fields">
+            <label>Cerca dispositivo<input id="device-search" type="search" autocomplete="off" placeholder="Nome o stanza"></label>
+            <label>Dispositivo Alexa<select id="device-endpoint" required></select></label>
+          </div>
+          <div id="device-current" hidden></div>
+          <div class="device-fields" id="device-options" hidden>
+            <label>Operazione<select id="device-operation" required>
+              <option value="rename">Rinomina su Alexa</option>
+              <option value="add">Aggiungi a una stanza</option>
+              <option value="move">Sposta in un’altra stanza</option>
+              <option value="remove">Rimuovi da una stanza</option>
+            </select></label>
+            <label>Nuovo nome<input id="device-name" type="text" autocomplete="off" required></label>
+            <label hidden>Stanza di partenza<select id="device-source" required disabled></select></label>
+            <label hidden>Stanza di destinazione<select id="device-destination" required disabled></select></label>
+          </div>
+          <p id="device-hint" class="muted" role="status" aria-live="polite"></p>
+          <button id="device-submit" class="primary" type="submit" disabled>Prepara la modifica</button>
+          <button id="device-queue" type="button" hidden>Rivedi la coda</button>
+        </form>
+      </div>
       <details class="review-guide">
       <summary>Applica modifiche in sicurezza</summary>
       <p class="guide-intro">Non serve fidarsi al buio: prima vedi cosa cambierebbe, poi confermi in modo esplicito.</p>
@@ -241,6 +272,10 @@ _MID = """  </style>
         <div class="filters" id="plan-filters"></div>
         <div class="queue-panel">
         <p id="group-rename-review" role="status" hidden></p>
+        <div id="device-result" hidden>
+          <p id="device-review" role="status" aria-live="polite"></p>
+          <button id="device-return" type="button">Torna ai dispositivi</button>
+        </div>
         <div class="toolbar">
           <button id="queue-select-visible">Seleziona visibili</button>
           <button id="queue-clear">Svuota coda</button>

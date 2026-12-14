@@ -27,8 +27,8 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14F run on Windows with Python 3.13 passed 943 tests with 8 skips
-(888 integration cases and 63 repository cases). Seven require non-distributed
+The phase 14G run on Windows with Python 3.13 passed 953 tests with 8 skips
+(898 integration cases and 63 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -194,12 +194,37 @@ We restored panel options, removed temporary files and checked the original
 reports, installed files, services and diagnostics. All four queue operation
 types now have live coverage across 14D and 14F.
 
+## Phase 14G · Direct device management
+
+The [installed panel](VERIFICA_PANNELLO_IT.md#fase-14g) prepares one
+operation at a time. The panel-only `device_change` request belongs to
+the rename advisor or room membership editor. The generated report
+contains the masked selection. Preview and execution reconstruct the
+permitted action from fresh inventory and retain the original account,
+user, revision and target checks. The REMOVE step of a move requires both
+memberships. An isolated removal has different semantics.
+
+We checked 51 installed hashes, 60 schemas, 252 fields and 19 diagnostics
+on the test instance. The [live cycle](MATRICE_SERVIZI_14A_IT.md#fase-14g)
+used Chrome with a restricted transport to the installed panel and real
+API. It covered cancellation, rename, add, move, remove, restore, readback
+and reload. An earlier interrupted test run required a separate verified
+name restoration. Five invalid proposals returned HTTP 409. Three final
+inventories matched the original catalog structure. The original options
+and reports were preserved. No hardware commands or microphone tests.
+
+Synthetic Chrome runs at 1366 and 380 pixels also covered conflicts after
+preview and missing destination membership. Automated regression tests
+cover the panel, backend request guards and readback. The editor requires
+complete lists within the panel limit. Updated Markdown guides include the
+new workflow. Reviewed PDF files predate the editor.
+
 ## Before distribution
 
-1. Test proposals generated directly by the panel for endpoint renames and
-   room changes. Check whether the operator can complete each task without
-   preparing a report by hand. Keep expired tickets and changed cloud IDs
-   in simulation. Any further live writes require dedicated, authorized targets.
+1. Cover larger inventories without weakening identity checks. Test the
+   editor on accounts exceeding the panel list limit. Refresh the reviewed
+   PDFs before distribution. Further live writes require dedicated targets
+   and authorization. Keep expired tickets and changed cloud IDs in simulation.
 2. Test generated light templates with the required scripts or compatible
    Matter hardware. Verify recovery from power loss and state readback.
 3. Recheck ambiguous area plans, roomless and retired endpoints, Echo context,

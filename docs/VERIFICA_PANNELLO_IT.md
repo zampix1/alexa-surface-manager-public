@@ -1,8 +1,38 @@
 # Revisione del pannello prima della beta
 
 **Aggiornamento del 14 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–14F includono un collaudo su una seconda istanza
+dati sintetici. Le fasi 11–14G includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14G
+
+### Modificare un dispositivo dal pannello
+
+Apri **Risolvi → Gestisci un dispositivo Alexa**. Usa **Aggiorna elenco**,
+cerca per nome o stanza e scegli il dispositivo. Le operazioni disponibili
+dipendono dalle sue assegnazioni. Una stanza già associata non può essere
+scelta come nuova destinazione. In caso di nomi duplicati controlla anche
+il produttore o l'entità. Una selezione ambigua blocca la preparazione.
+
+Con **Prepara la modifica** il pannello genera la proposta e apre la coda.
+Si può ancora annullare. Per uno spostamento servono entrambe le righe.
+Una selezione incompleta o mista richiede di svuotare la coda e ricominciare.
+Dopo **Anteprima coda** apri i controlli, scrivi `EXECUTE` e conferma la
+lista. Il pannello aggiorna l'inventario e confronta l'identificativo e il
+risultato atteso. In caso di dubbio usa **Torna ai dispositivi** e aggiorna
+l'elenco prima di proporre altre modifiche.
+
+**Verifica con Alexa.** In Chrome abbiamo caricato HTML e JavaScript
+dell'installazione di prova e inoltrato le richieste alla sua API autenticata.
+Con un dispositivo virtuale e due gruppi temporanei sono riusciti rinomina,
+aggiunta, spostamento, rimozione e ripristino del nome. Verificati anche
+annullamento, coda vuota e ricaricamento. Nessuna proposta scritta a mano.
+La [matrice](MATRICE_SERVIZI_14A_IT.md#fase-14g) elenca i riscontri.
+
+**Verifica simulata.** A 1366 e 380 pixel abbiamo ripetuto l'intero ciclo,
+compresi un nome occupato dopo l'anteprima e una risposta di aggiunta
+senza la nuova appartenenza. In quest'ultimo caso la coda ha conservato
+la stanza iniziale. Il test copre i due formati dello schermo in Chrome.
 
 ## Fase 14F
 

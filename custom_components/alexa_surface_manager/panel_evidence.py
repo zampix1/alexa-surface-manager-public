@@ -31,6 +31,7 @@ class PanelEvidence:
     ambiguous: bool = False
     rename_request: dict[str, str] | None = None
     expected_group_mask: str = ""
+    device_change: dict[str, Any] | None = None
 
     def valid_preview(self) -> bool:
         report = self.report or {}
@@ -86,6 +87,12 @@ def requested_group_rename() -> dict[str, str] | None:
 def expected_group_mask() -> str:
     evidence = _current.get()
     return evidence.expected_group_mask if evidence and evidence.prefix == "rename_group" else ""
+
+
+def requested_device_change(service: str) -> dict[str, Any] | None:
+    """Keep operator selections local to the proposal or reviewed plan action."""
+    evidence = _current.get()
+    return evidence.device_change if evidence and evidence.prefix == service else None
 
 
 def guard_panel_target(

@@ -61,9 +61,11 @@ class ServiceMatrix14ATest(unittest.TestCase):
             },
         )
         self.assertEqual({i for i, status in rows.items() if status == "Anteprima"}, {3, 40})
+        self.assertEqual(rows[22], "Proposta")
         self.assertEqual(rows[39], "Piano")
         self.assertEqual(rows[40], "Anteprima")
         self.assertEqual(rows[60], "Proposta")
+        self.assertIn("## Fase 14G", matrix)
         self.assertIn("## Fase 14F", matrix)
         self.assertIn("## Fase 14E", matrix)
         self.assertIn("## Fase 14D", matrix)

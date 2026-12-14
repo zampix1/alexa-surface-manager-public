@@ -25,6 +25,28 @@ Se disabiliti o rimuovi l'ultima configurazione, i servizi e il pannello
 scompaiono subito. Se restano attivi, verifica se hai dichiarato ASM anche in
 `configuration.yaml`. Puoi aggiungere di nuovo l'integrazione senza riavviare HA.
 
+## Rinominare o spostare un dispositivo
+
+Apri **Risolvi → Gestisci un dispositivo Alexa**. Premi **Aggiorna elenco**,
+cerca per nome o stanza e scegli il dispositivo. Verifica le stanze attuali.
+
+| Obiettivo | Operazione |
+|---|---|
+| Cambiare il nome che usa Alexa | **Rinomina su Alexa**. Scrivi un nome libero. |
+| Aggiungere una stanza mantenendo le altre | **Aggiungi a una stanza**. Scegli la destinazione. |
+| Trasferire il dispositivo | **Sposta in un’altra stanza**. Scegli la partenza e la destinazione. |
+| Togliere una sola assegnazione | **Rimuovi da una stanza**. Il dispositivo resta nel catalogo Alexa. |
+
+Con **Prepara la modifica** passi alla coda. Verifica i nomi, premi
+**Anteprima coda** e controlla le due righe in caso di spostamento.
+Per procedere apri i controlli, scrivi `EXECUTE` e conferma la lista.
+Puoi annullare prima della conferma finale. **Svuota coda** scarta la proposta.
+
+Attendi **Verificato su Alexa**. In caso di dubbio premi **Torna ai dispositivi**
+e **Aggiorna elenco**. Se il dispositivo compare in entrambe le stanze,
+verifica la destinazione prima di togliere la vecchia assegnazione.
+Le aree HA e gli ID delle entità restano invariati.
+
 ## Un percorso per un problema
 
 Se manca `alexa.yaml` puoi comunque controllare inventario e stanze.
@@ -54,7 +76,7 @@ intervento che il pannello non sa applicare. Non basta ripetere la discovery.
 |---|---|
 | Entità non trovata in Home Assistant | Il riferimento non esiste nell'analisi HA corrente. Verifica eventuale rinomina o rimozione prima di eliminare una voce di configurazione. |
 | Dispositivo assente dall'inventario Alexa | HA può conoscere l'entità, ma il relativo endpoint non è stato osservato in Alexa. Esposizione, supporto della skill e adozione sono verifiche distinte. |
-| Dispositivo senza stanza Alexa | L'endpoint esiste, ma non ha un'appartenenza osservata. Per proporla servono un'area HA e una corrispondenza non ambigua. |
+| Dispositivo senza stanza Alexa | Puoi scegliere la stanza direttamente. Per un suggerimento automatico servono un'area HA e una corrispondenza non ambigua. |
 | Stanza diversa dall'area HA | I due sistemi hanno assegnazioni differenti. Decidi quale sia quella desiderata; la differenza può essere intenzionale. |
 | Ultimo tentativo fallito | Quell'operazione è fallita. Il dispositivo può essere stato sistemato successivamente con un altro percorso: controlla l'inventario corrente. |
 

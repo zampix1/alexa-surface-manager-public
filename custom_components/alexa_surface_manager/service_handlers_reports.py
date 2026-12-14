@@ -18,7 +18,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .panel_evidence import requested_group_rename
+from .panel_evidence import requested_device_change, requested_group_rename
 from .report_helpers import _latest_report_paths, _read_json_path
 from .const import (
     CONF_IGNORE_PATH,
@@ -31,6 +31,7 @@ from .const import (
     SERVICE_BUILD_ROOM_MEMBERSHIP_EDITOR,
     SERVICE_DIFF_INVENTORY,
     SERVICE_LIST_ROOMS,
+    SERVICE_REMOVE_ENDPOINT_FROM_GROUP,
     SERVICE_START_DISCOVERY,
 )
 
@@ -133,13 +134,51 @@ async def list_rooms(hass: HomeAssistant, ctx: ReportsHandlerContext, call: Serv
     hass.bus.async_fire(EVENT_REPORT, {"service": SERVICE_LIST_ROOMS, "path": path, "counts": report["counts"]})
 
 
+async def _device_proposal(client: Any, change: dict[str, Any]) -> dict[str, Any]:
+    """Keep these reports focused on the selected endpoint and reviewed destinations."""
+    inventory = await client.async_device_inventory()
+    endpoint, actions = client.resolve_device_change(inventory, change)
+    public = {key: endpoint.get(key) for key in ("name", "manufacturer", "entity_id", "endpoint_id_masked")}
+    common = {"device_change": change, "endpoint": public,
+              "entity_id": public["entity_id"], "manufacturer": public["manufacturer"]}
+    report = {"generated_at": inventory["generated_at"]}
+    if change["operation"] == "rename":
+        return {
+            **report,
+            "counts": {"endpoint_rows": 1, "group_rows": 0, "suggested_actions": 1, "warnings": {}},
+            "endpoint_rows": [{
+                **common, "name": public["name"], "suggested_name": change["new_name"], "warnings": [],
+                "suggested_actions": actions,
+            }],
+            "group_rows": [],
+        }
+    rows = []
+    for action in actions:
+        removing = action["service"] == SERVICE_REMOVE_ENDPOINT_FROM_GROUP
+        group = change["source" if removing else "destination"]
+        rows.append({
+            **common, "group_name": group["name"], "group": group, "member_name": public["name"],
+            "status": "member" if removing else "proposed", "can_remove": removing, "suggested_actions": [action],
+        })
+    return {
+        **report, "counts": {"groups": len(rows), "memberships": int("source" in change),
+                             "removable_memberships": int("source" in change),
+                             "actions_by_service": {item["service"]: 1 for item in actions}},
+        "groups": [row["group"] for row in rows], "rows": rows,
+    }
+
+
 async def build_room_membership_editor(hass: HomeAssistant, ctx: ReportsHandlerContext, call: ServiceCall) -> None:
     client = ctx.get_client(hass)
-    inventory = await client.async_fetch_inventory()
-    report = {
-        "generated_at": inventory["generated_at"],
-        **ctx.room_membership_editor_report(inventory),
-    }
+    change = requested_device_change(SERVICE_BUILD_ROOM_MEMBERSHIP_EDITOR)
+    if change:
+        report = await _device_proposal(client, change)
+    else:
+        inventory = await client.async_fetch_inventory()
+        report = {
+            "generated_at": inventory["generated_at"],
+            **ctx.room_membership_editor_report(inventory),
+        }
     path = await client.async_write_report(SERVICE_BUILD_ROOM_MEMBERSHIP_EDITOR, report, ctx.output_dir(hass, call))
     hass.data[DOMAIN]["last_room_membership_editor"] = report
     hass.bus.async_fire(
@@ -163,24 +202,23 @@ async def audit_complex_devices(hass: HomeAssistant, ctx: ReportsHandlerContext,
 async def build_rename_advisor(hass: HomeAssistant, ctx: ReportsHandlerContext, call: ServiceCall) -> None:
     client = ctx.get_client(hass)
     request = requested_group_rename()
-    inventory = await client.async_fetch_inventory_fresh() if request else await client.async_fetch_inventory()
-    entity_registry = er.async_get(hass)
-    device_registry = dr.async_get(hass)
-    area_registry = ar.async_get(hass)
-    manufacturer = str(call.data.get("manufacturer") or "")
-    include_external = bool(call.data.get("include_external", False))
-    report = {
-        "generated_at": inventory["generated_at"],
-        **ctx.rename_advisor_report(
-            inventory,
-            group_rename=request,
-            manufacturer=manufacturer,
-            include_external=include_external,
-            entity_registry=entity_registry,
-            device_registry=device_registry,
-            area_registry=area_registry,
-        ),
-    }
+    change = requested_device_change(SERVICE_BUILD_RENAME_ADVISOR)
+    if change:
+        report = await _device_proposal(client, change)
+    else:
+        inventory = await client.async_fetch_inventory_fresh() if request else await client.async_fetch_inventory()
+        report = {
+            "generated_at": inventory["generated_at"],
+            **ctx.rename_advisor_report(
+                inventory,
+                group_rename=request,
+                manufacturer=str(call.data.get("manufacturer") or ""),
+                include_external=bool(call.data.get("include_external", False)),
+                entity_registry=er.async_get(hass),
+                device_registry=dr.async_get(hass),
+                area_registry=ar.async_get(hass),
+            ),
+        }
     path = await client.async_write_report(SERVICE_BUILD_RENAME_ADVISOR, report, ctx.output_dir(hass, call))
     hass.data[DOMAIN]["last_rename_advisor"] = report
     hass.bus.async_fire(

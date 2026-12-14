@@ -52,6 +52,18 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14G direct device management
+
+- Added **Risolvi → Gestisci un dispositivo Alexa**. Search by name or
+  room, see current assignments and prepare a rename, addition, move or
+  removal. The panel verifies the result against a new inventory.
+- Require a unique device, current group identities and matching memberships
+  at preview and execution. Both rooms must contain the device before the
+  removal step of a move. Existing HA service fields are unchanged.
+- Verified the installed panel with a temporary virtual device and two
+  temporary groups. The [matrix](docs/MATRICE_SERVIZI_14A_IT.md#fase-14g)
+  documents the live checks, rejected requests and recovery.
+
 ### Phase 14F virtual device and room changes
 
 - Verified endpoint renaming, addition and removal through the panel queue

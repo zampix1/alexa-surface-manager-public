@@ -113,6 +113,22 @@ e una domanda concreta, per esempio perché due luci rispondono allo stesso nome
 | **Risolvi** | Esamina le differenze, apri i dettagli della proposta e controlla i destinatari in **Piani operativi**. Usa **Vai a sezione** per Stanze, Voce/YAML o Compatibilità Alexa. |
 | **Strumenti avanzati** | Cerca uno strumento per nome, effetto o codice servizio. Puoi filtrare per categoria e tipo di operazione. Da **Vai a sezione** raggiungi Inventario, Storico e Tutto. |
 
+### Gestire un dispositivo senza partire da una segnalazione
+
+Apri **Risolvi → Gestisci un dispositivo Alexa → Aggiorna elenco**.
+Cerca il nome del dispositivo o della stanza. Controlla l'identità e
+le assegnazioni mostrate. Puoi cambiare il nome su Alexa, aggiungere una
+stanza, spostare il dispositivo o rimuovere una singola appartenenza.
+La rimozione conserva il dispositivo nel catalogo. Le aree HA, gli ID delle
+entità e le automazioni restano invariati.
+
+**Prepara la modifica** verifica la selezione sul catalogo e apre la coda.
+Se la coda è già occupata, rivedi prima le azioni presenti. Per uno
+spostamento tieni insieme le due righe. Esegui **Anteprima coda**, apri i
+controlli, digita `EXECUTE` entro cinque minuti e conferma la lista.
+La [procedura completa](USO_QUOTIDIANO_IT.md#rinominare-o-spostare-un-dispositivo)
+spiega come comportarsi se la rilettura di Alexa è incerta.
+
 ### Dal rilievo alla conferma
 
 1. Controlla che l'oggetto sia univoco. Due stanze omonime possono avere
@@ -312,24 +328,18 @@ Ogni caso segue la stessa struttura. Il "livello di rischio" si riferisce all'az
 - **Rischio:** alto (se applichi).
 
 ### E. Dispositivo senza stanza
-- **Situazione:** un dispositivo non appartiene ad alcuna stanza Alexa.
-- **Dove andare:** Stanze.
-- **Prima azione sicura:** triage dei "senza stanza".
-- **Report/risultato atteso:** suggerimenti di collocazione.
-- **Eventuale correzione:** editor di assegnazione → piano di allineamento → (se serve) applica.
-- **Come verificare:** elenco stanze aggiornato.
-- **Ripristino/limite:** l'appartenenza gruppi è reversibile (ADD/REMOVE hanno azione inversa); vedi §12 per la cautela sul rollback automatico.
-- **Rischio:** medio/alto.
+
+In **Risolvi → Gestisci un dispositivo Alexa** scegli **Aggiungi a una
+stanza** e seleziona la destinazione. Se desideri prima un suggerimento
+basato sulle aree HA, consulta **Stanze**. Dopo la conferma verifica la
+nuova appartenenza. Per annullarla usa **Rimuovi da una stanza**.
 
 ### F. Stanza Alexa errata
-- **Situazione:** un dispositivo è nella stanza Alexa sbagliata.
-- **Dove andare:** Stanze.
-- **Prima azione sicura:** editor appartenenza + piano di allineamento (anteprima).
-- **Report/risultato atteso:** azioni proposte (sicure/da verificare/bloccate).
-- **Eventuale correzione:** applica il piano (mutazione Alexa: appartenenza gruppi).
-- **Come verificare:** elenco stanze.
-- **Ripristino/limite:** ri-sincronizzazione inversa manuale (non contare su un rollback automatico garantito, §12).
-- **Rischio:** alto.
+
+Scegli **Sposta in un’altra stanza**. ASM aggiunge il dispositivo alla
+destinazione e ne verifica la presenza prima di rimuoverlo dalla stanza
+di partenza. Se la verifica fallisce, aggiorna l'elenco e controlla entrambe
+le stanze. Per tornare indietro prepara lo spostamento inverso (§12).
 
 ### G. Area Home Assistant errata
 - **Situazione:** l'area di un'entità in HA è sbagliata.

@@ -546,7 +546,19 @@ PANEL_CSS = """    :root {
     #group-rename-form label { display: grid; gap: 6px; flex: 1 1 220px; min-width: 0; }
     #group-rename-form input, #group-rename-form select { min-width: 0; width: 100%; min-height: 40px; box-sizing: border-box; }
     #group-rename-hint { margin-bottom: 0; }
-    #open-group-rename { margin-bottom: 10px; }
+    .device-tools { margin-bottom: 10px; }
+    #device-editor, #device-review { scroll-margin-top: 85px; overflow-wrap: anywhere; }
+    #device-editor { padding: clamp(12px, 2vw, 22px); }
+    #device-editor .toolbar { justify-content: space-between; }
+    .device-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+    .device-fields label { display: grid; gap: 6px; min-width: 0; font-weight: 600; }
+    .device-fields input, .device-fields select { width: 100%; min-width: 0; min-height: 42px; font-weight: 400; }
+    #device-current, #device-review { padding: 12px; background: var(--panel-2); border-inline-start: 3px solid var(--accent); border-radius: 6px; margin: 14px 0; white-space: pre-line; }
+    #device-review { font-weight: 600; }
+    #device-review.bad { border-color: var(--bad); }
+    #device-review.verified { border-color: var(--ok); }
+    #device-result { margin-bottom: 12px; }
+    #device-hint { white-space: pre-line; }
     @media (max-width: 540px) {
       #group-rename-form label, #group-rename-form button { flex-basis: 100%; }
     }

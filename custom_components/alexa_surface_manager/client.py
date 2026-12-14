@@ -23,7 +23,17 @@ from alexapy import AlexaAPI, AlexaLogin
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from .panel_evidence import PanelRejected, expected_group_mask, guard_panel_account, guard_panel_target, record_panel_report
+from .const import (
+    SERVICE_ADD_ENDPOINT_TO_GROUP,
+    SERVICE_BUILD_RENAME_ADVISOR,
+    SERVICE_BUILD_ROOM_MEMBERSHIP_EDITOR,
+    SERVICE_REMOVE_ENDPOINT_FROM_GROUP,
+    SERVICE_RENAME_ENDPOINT,
+)
+from .panel_evidence import (
+    PanelRejected, expected_group_mask, guard_panel_account, guard_panel_target, record_panel_report,
+    requested_device_change,
+)
 
 
 DOMAINS = (
@@ -66,6 +76,36 @@ ENDPOINT_RE = re.compile(rf"(?:{'|'.join(DOMAINS)})#[^\s]+$")
 def normalize_group_name(value: str) -> str:
     """Use the same identity for name collision and per-apply attempt guards."""
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def validate_device_change(service: str, change: Any) -> None:
+    """Only accept the public selection fields belonging to the requested proposal."""
+    operation = change.get("operation") if isinstance(change, dict) else None
+    fields = {"rename": {"new_name"}, "add": {"destination"},
+              "remove": {"source"}, "move": {"source", "destination"}}
+    expected = SERVICE_BUILD_RENAME_ADVISOR if operation == "rename" else SERVICE_BUILD_ROOM_MEMBERSHIP_EDITOR
+    if (service != expected or not isinstance(operation, str) or operation not in fields
+            or set(change) != {"operation", "endpoint"} | fields[operation]):
+        raise PanelRejected("device_change_invalid")
+
+    def check_name(name: Any) -> None:
+        if (not isinstance(name, str) or not name or name != name.strip()
+                or any(unicodedata.category(char) in {"Cc", "Cs"} for char in name)):
+            raise PanelRejected("device_change_invalid")
+
+    for key in {"endpoint"} | (fields[operation] - {"new_name"}):
+        target = change[key]
+        mask = "endpoint_id_masked" if key == "endpoint" else "group_id_masked"
+        if (not isinstance(target, dict) or set(target) != {"name", mask}
+                or not isinstance(target[mask], str) or not re.fullmatch(r"sha1:[0-9a-f]{12}", target[mask])):
+            raise PanelRejected("device_change_invalid")
+        check_name(target["name"])
+    if operation == "rename":
+        check_name(change["new_name"])
+        if normalize_group_name(change["new_name"]) == normalize_group_name(change["endpoint"]["name"]):
+            raise PanelRejected("device_name_collision")
+    if operation == "move" and change["source"]["group_id_masked"] == change["destination"]["group_id_masked"]:
+        raise PanelRejected("device_membership_changed")
 
 
 def validate_group_rename(current_name: str, new_name: str) -> None:
@@ -141,6 +181,42 @@ def _require_complete_creation_inventory(inventory: dict[str, Any]) -> None:
         if (not isinstance(children, list) or not isinstance(count, int) or isinstance(count, bool)
                 or count != len(children) or any(not isinstance(child, str) or not child for child in children)):
             raise HomeAssistantError("Group creation requires complete child-group relationships")
+
+
+def _require_device_inventory(inventory: dict[str, Any]) -> None:
+    """Require complete, consistent identities and membership observations."""
+    if not isinstance(inventory, dict):
+        raise PanelRejected("device_inventory_incomplete")
+    try:
+        _require_complete_creation_inventory(inventory)
+    except HomeAssistantError:
+        raise PanelRejected("device_inventory_incomplete") from None
+    status = inventory["query_status"]
+    if any(status[key]["status"] != 200 for key in ("endpoints", "device_groups")):
+        raise PanelRejected("device_inventory_incomplete")
+    if any(not isinstance(item.get(field), (str, type(None))) for item in inventory["endpoints"]
+           for field in ("name", "endpoint_name", "legacy_name")):
+        raise PanelRejected("device_inventory_incomplete")
+    counts = mapping_value(inventory.get("counts"))
+    for section in ("endpoints", "groups", "members"):
+        if type(counts.get(section)) is not int or counts[section] != len(inventory[section]):
+            raise PanelRejected("device_inventory_incomplete")
+    for section, key in (("endpoints", "endpoint_id"), ("groups", "group_id")):
+        masks = {stable_mask(item[key]) for item in inventory[section]}
+        if (len(masks) != len(inventory[section])
+                or any(item.get(key + "_masked") != stable_mask(item[key]) for item in inventory[section])):
+            raise PanelRejected("device_inventory_incomplete")
+    seen = {group["group_id"]: set() for group in inventory["groups"]}
+    for member in inventory["members"]:
+        group, device = member.get("group_id"), member.get("member_id")
+        if (not isinstance(group, str) or group not in seen or not isinstance(device, str) or not device
+                or member.get("group_id_masked") != stable_mask(group)
+                or member.get("member_id_masked") != stable_mask(device) or device in seen[group]):
+            raise PanelRejected("device_inventory_incomplete")
+        seen[group].add(device)
+    for group in inventory["groups"]:
+        if type(group.get("member_count")) is not int or group["member_count"] != len(seen[group["group_id"]]):
+            raise PanelRejected("device_inventory_incomplete")
 
 
 ENDPOINTS_QUERY = """
@@ -519,6 +595,84 @@ class AlexaCloudClient:
                 previous.active = False
                 previous.inventory = None
 
+    def resolve_device_change(
+        self, inventory: dict[str, Any], change: dict[str, Any], *, removing_after_add: bool = False,
+    ) -> tuple[dict, list[dict]]:
+        """Rebuild only the selected proposals, using the exact cloud mutation selectors."""
+        _require_device_inventory(inventory)
+        target = change["endpoint"]
+        selected = [item for item in inventory["endpoints"]
+                    if item["endpoint_id_masked"] == target["endpoint_id_masked"] and item.get("name") == target["name"]]
+        if len(selected) != 1:
+            raise PanelRejected("device_selection_changed")
+        endpoint = selected[0]
+        selector = {"name": endpoint["name"]}
+        for key in ("manufacturer", "entity_id"):
+            value = endpoint.get(key)
+            if value not in (None, ""):
+                try:
+                    selector[key] = (validate_entity_id_selector if key == "entity_id" else validate_selector_text)(value)
+                except ValueError:
+                    raise PanelRejected("device_selection_changed") from None
+        if self._select_endpoints(inventory, selector) != [endpoint]:
+            raise PanelRejected("device_selection_changed")
+
+        def action(service, **data):
+            return {"service": service, "status": "manual_review", "data": {**selector, **data}}
+
+        if change["operation"] == "rename":
+            new_name = change["new_name"]
+            names = [item.get(field) for item in inventory["endpoints"] if item is not endpoint
+                     for field in ("name", "endpoint_name", "legacy_name")]
+            names.extend(group["name"] for group in inventory["groups"])
+            normalized = normalize_group_name(new_name)
+            if any(normalize_group_name(name or "") == normalized for name in names):
+                raise PanelRejected("device_name_collision")
+            return endpoint, [action(SERVICE_RENAME_ENDPOINT, expected_current_name=endpoint["name"], new_name=new_name)]
+
+        # A move previews both steps in the initial state. Its REMOVE must instead
+        # see both memberships on a new cloud read, even outside the JS queue.
+        actions = []
+        present = {member["group_id"] for member in inventory["members"] if member["member_id"] == endpoint["endpoint_id"]}
+        for key, service in (("destination", SERVICE_ADD_ENDPOINT_TO_GROUP), ("source", SERVICE_REMOVE_ENDPOINT_FROM_GROUP)):
+            if key not in change:
+                continue
+            room = change[key]
+            matches = [group for group in inventory["groups"]
+                       if normalize_group_name(group["name"]) == normalize_group_name(room["name"])]
+            if (len(matches) != 1 or matches[0]["name"] != room["name"]
+                    or matches[0]["group_id_masked"] != room["group_id_masked"]):
+                raise PanelRejected("device_selection_changed")
+            member = matches[0]["group_id"] in present
+            if key == "destination" and removing_after_add and not member:
+                raise PanelRejected("device_destination_unverified")
+            if member != (key == "source" or removing_after_add):
+                raise PanelRejected("device_membership_changed")
+            actions.append(action(service, group_name=room["name"]))
+        return endpoint, actions
+
+    async def async_device_inventory(self) -> dict[str, Any]:
+        """Fail closed on inventory errors, before attempting any mutation."""
+        try:
+            return await self.async_fetch_inventory_fresh()
+        except (HomeAssistantError, OSError):
+            raise PanelRejected("device_inventory_incomplete") from None
+
+    async def _inventory_for_action(self, service: str, execute: bool, **selectors: Any) -> dict[str, Any]:
+        change = requested_device_change(service)
+        if not change:
+            return await self.async_fetch_inventory_fresh()
+        inventory = await self.async_device_inventory()
+        _, actions = self.resolve_device_change(
+            inventory, change, removing_after_add=(
+                execute and change["operation"] == "move" and service == SERVICE_REMOVE_ENDPOINT_FROM_GROUP
+            ),
+        )
+        data = {key: value for key, value in selectors.items() if value is not None}
+        if not any(item["service"] == service and item["data"] == data for item in actions):
+            raise PanelRejected("device_selection_changed")
+        return inventory
+
     def _invalidate_inventory_snapshot(self) -> None:
         """Any mutation path disables reuse for the remainder of this run."""
         state = _inventory_snapshot.get()
@@ -694,7 +848,9 @@ class AlexaCloudClient:
     ) -> dict[str, Any]:
         """Rename an Alexa endpoint or return a dry-run report."""
         self._validate_endpoint_selector(selector)
-        inventory = await self.async_fetch_inventory_fresh()
+        inventory = await self._inventory_for_action(
+            SERVICE_RENAME_ENDPOINT, execute, **selector, new_name=new_name, expected_current_name=expected_current_name,
+        )
         rows = self._select_endpoints(inventory, selector)
         self._validate_selection(rows, allow_multiple)
         if expected_current_name:
@@ -971,7 +1127,10 @@ class AlexaCloudClient:
         """Add or remove endpoint membership in a DeviceGroup."""
         self._validate_group_selector(group_selector)
         self._validate_endpoint_selector(endpoint_selector)
-        inventory = await self.async_fetch_inventory_fresh()
+        inventory = await self._inventory_for_action(
+            SERVICE_ADD_ENDPOINT_TO_GROUP if operation == "ADD" else SERVICE_REMOVE_ENDPOINT_FROM_GROUP,
+            execute, **{**endpoint_selector, **group_selector},
+        )
         groups = self._select_groups(inventory, group_selector)
         if len(groups) != 1:
             raise HomeAssistantError(f"Expected one group match, found {len(groups)}")

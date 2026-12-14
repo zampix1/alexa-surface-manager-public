@@ -15,7 +15,9 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 
-from .client import stable_mask, validate_entity_id_selector, validate_group_rename, validate_selector_text
+from .client import (
+    stable_mask, validate_device_change, validate_entity_id_selector, validate_group_rename, validate_selector_text,
+)
 from .panel_evidence import PanelRejected, capture_panel_report, revision
 from .policy_render import POLICY_KEY_META
 from .report_helpers import ServiceValidationError
@@ -449,6 +451,11 @@ def _load_panel_data(report_dir: Path, summary: dict[str, Any]) -> dict[str, Any
             reports[prefix]["data"]["artifact_name"] = Path(str(payload.get("export_path") or "")).name
         elif prefix == INVENTORY_REPORT_PREFIX:
             status = payload.get("query_status")
+            endpoints = status.get("endpoints") if isinstance(status, dict) else None
+            reports[prefix]["endpoints_complete"] = bool(
+                isinstance(endpoints, dict) and endpoints.get("ok") is True
+                and endpoints.get("status") == 200 and not endpoints.get("errors")
+            )
             query = status.get("device_groups") if isinstance(status, dict) else None
             reports[prefix]["groups_complete"] = bool(
                 isinstance(query, dict) and query.get("ok") is True and query.get("status") == 200
@@ -676,7 +683,7 @@ def _plan_actions(report: dict, section: str | tuple[str, ...] | None):
                                        or str(row.get("status", "")).lower() in ("blocked", "revoked", "disabled")), row
 
 
-def _check_plan(report_dir: Path, key: dict, service: str, data: dict) -> str:
+def _check_plan(report_dir: Path, key: dict, service: str, data: dict) -> tuple[str, dict | None]:
     """Resolve the latest plan on disk. A request never supplies a path."""
     prefix = key.get("report_key")
     if not isinstance(prefix, str) or prefix not in _PLAN_SECTIONS:
@@ -728,8 +735,23 @@ def _check_plan(report_dir: Path, key: dict, service: str, data: dict) -> str:
             matches.append((veto, row))
     if len(matches) != 1 or matches[0][0] or data.get("allow_multiple") or data.get("output_dir"):
         raise PanelRejected("proposal_missing_ambiguous_or_blocked")
+    source = matches[0][1]
+    if "device_change" in source:
+        change = source["device_change"]
+        validate_device_change(prefix, change)
+        section = "endpoint_rows" if prefix == SERVICE_BUILD_RENAME_ADVISOR else "rows"
+        if not any(source is row for row in report.get(section) or []):
+            raise PanelRejected("device_selection_changed")
+        allowed = {
+            "rename": (SERVICE_RENAME_ENDPOINT,),
+            "add": (SERVICE_ADD_ENDPOINT_TO_GROUP,),
+            "move": (SERVICE_ADD_ENDPOINT_TO_GROUP, SERVICE_REMOVE_ENDPOINT_FROM_GROUP),
+            "remove": (SERVICE_REMOVE_ENDPOINT_FROM_GROUP,),
+        }
+        if service not in allowed[change["operation"]]:
+            raise PanelRejected("device_selection_changed")
+        return "", change
     if prefix == SERVICE_BUILD_RENAME_ADVISOR and service == SERVICE_RENAME_GROUP:
-        source = matches[0][1]
         if not isinstance(source.get("group"), dict) or not any(
             source is row for row in report.get("group_rows") or []
         ):
@@ -740,8 +762,8 @@ def _check_plan(report_dir: Path, key: dict, service: str, data: dict) -> str:
                 or not group["name"] == data.get("group_name") == data.get("expected_current_name")
                 or set(data) != {"execute", "group_name", "expected_current_name", "new_name"}):
             raise PanelRejected("group_selection_changed")
-        return mask
-    return ""
+        return mask, None
+    return "", None
 
 
 def _validate_plan_input(service: str, data: dict[str, Any]) -> None:
@@ -785,6 +807,11 @@ async def _dispatch_panel(hass, request, payload, service, data, execute):
     key = payload.get("plan_key")
     account = expected = binding = ""
     group_mask = ""
+    change = payload.get("device_change")
+    if "device_change" in payload:
+        if set(payload) != {"service", "data", "device_change"} or payload["data"] != {}:
+            raise PanelRejected("device_change_invalid")
+        validate_device_change(service, change)
     proposal = payload.get("group_rename")
     if proposal is not None:
         if (service != SERVICE_BUILD_RENAME_ADVISOR or key is not None or execute or data
@@ -817,7 +844,7 @@ async def _dispatch_panel(hass, request, payload, service, data, execute):
             if ticket[1] != binding:
                 raise PanelRejected("preview_changed")
             expected = ticket[2]
-        group_mask = await hass.async_add_executor_job(_check_plan, _report_dir(hass), key, service, dry_data)
+        group_mask, change = await hass.async_add_executor_job(_check_plan, _report_dir(hass), key, service, dry_data)
         if not _is_admin_request(request) or (ticket and ticket[0] <= time.monotonic()):
             raise PanelRejected("preview_expired")
     _require_same_client(hass, client)
@@ -825,6 +852,7 @@ async def _dispatch_panel(hass, request, payload, service, data, execute):
     with capture_panel_report(prefix, account, expected) as evidence:
         evidence.rename_request = proposal
         evidence.expected_group_mask = group_mask
+        evidence.device_change = change
         await hass.services.async_call(DOMAIN, service, data, blocking=True)
     result = {
         "ok": True, "service": service, "data": data, "execute": execute,

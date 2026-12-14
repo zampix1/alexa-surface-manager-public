@@ -1,8 +1,9 @@
-# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–14F
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–14G
 
 **14 dicembre 2026 · Candidato `0.1.0-beta.1` · Matrice cumulativa.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
 autenticata. Tutti i 51 file installati corrispondevano al pacchetto controllato.
+La [fase 14G](#fase-14g) verifica i comandi diretti dal modulo dispositivo.
 La [fase 14F](#fase-14f) completa la verifica delle quattro azioni di coda su Alexa.
 La [fase 14E](#fase-14e) verifica la proposta di rinomina dai pulsanti.
 La [fase 14D](#fase-14d) documenta la scrittura su un gruppo Alexa vuoto.
@@ -32,6 +33,46 @@ almeno una proposta. In 20 `actions` è invece un filtro facoltativo.
 Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
 non replica i dispositivi della casa. Non usare un suo piano per ripulire
 un account condiviso.
+
+## Fase 14G
+
+**Dal pannello al catalogo Alexa.** Dopo l'aggiornamento dell'istanza di
+prova abbiamo confrontato i 60 servizi e i 252 campi con gli schemi
+installati. Le prove funzionali di questa fase riguardano il nuovo modulo
+e le operazioni indicate sotto. Le altre righe conservano le evidenze
+delle fasi precedenti.
+
+Come nella 14F, una skill già configurata ha pubblicato un dispositivo
+virtuale temporaneo. I servizi 37 e 38 hanno creato due gruppi vuoti.
+Chrome ha caricato il pannello installato tramite un collegamento di prova
+che inoltrava le richieste alla sua API autenticata. Abbiamo usato i pulsanti
+del [modulo](VERIFICA_PANNELLO_IT.md#fase-14g) per generare le proposte.
+
+| Operazione dal modulo | Servizi | Riscontro |
+|---|---|---|
+| Annullamento | 60 e anteprima 42 | Il nome iniziale è rimasto invariato, il campo di conferma si è svuotato. |
+| Rinomina | 60 → 42 → 01 | Nuovo nome verificato sullo stesso identificativo. |
+| Aggiunta ad A | 22 → 45 → 01 | Il dispositivo appartiene solo ad A. |
+| Spostamento da A a B | 22 → 45 → 01 → 46 → 01 | Il primo inventario conferma A e B. Quello finale conferma solo B. |
+| Rimozione da B | 22 → 46 → 01 | Il dispositivo resta nel catalogo senza stanze. |
+| Ripristino del nome | 60 → 42 → 01 | Nome originale sullo stesso dispositivo, coda vuota anche dopo il ricaricamento. |
+
+Il ciclo completo comprende cinque conferme e sei scritture, ognuna con
+anteprima. Una prima rinomina era già riuscita quando si è interrotto il
+salvataggio locale delle prove. Prima di ripetere il ciclo abbiamo verificato
+il risultato e ripristinato il nome dal modulo. Queste due rinomine sono
+aggiuntive.
+
+**Richieste respinte.** L'API ha restituito HTTP 409 per nome occupato,
+identità della stanza incoerente, appartenenza assente, nome di partenza
+obsoleto e campo inatteso. Nessuna di queste cinque richieste ha prodotto
+un permesso di anteprima o un report. Le prove con dati sintetici includono
+anche collisioni successive all'anteprima e destinazioni senza conferma.
+
+**Pulizia.** I servizi 44 e 47 hanno eliminato i due gruppi vuoti e il
+dispositivo di prova dopo anteprime e conferme separate. Abbiamo confrontato
+nomi, identificativi mascherati, appartenenze e gerarchie con l'inventario
+originale. Nessuna prova fisica o vocale.
 
 ## Fase 14F
 
@@ -173,7 +214,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
-| 01 | `refresh_inventory` | `output_dir` | Inventari completi con AMP autenticato | 200 | Lettura | Nessuna pagina residua. In 14F rilettura intermedia durante lo spostamento e tre confronti finali con lo stato iniziale. |
+| 01 | `refresh_inventory` | `output_dir` | Inventari completi con AMP autenticato | 200 | Lettura | 14G, rilettura automatica prima di togliere la stanza iniziale e dopo ciascuna conferma dal modulo. |
 | 02 | `check_alexa_session` | `output_dir` | Sessione AMP disponibile | 200 | Lettura | Amazon ha risposto 200, stato `ok` e zero errori. |
 | 03 | `start_discovery` | `skill_id`, `skill_stage`, `request_id`, `pams_partner_id`, `execute`, `confirm`, `output_dir` | Skill fittizia, stage LIVE | 200 | Anteprima | `DRY_RUN` senza errori. Senza Skill ID, `BLOCKED` per `missing_skill_id`. Nessuna ricerca inviata. |
 | 04 | `diff_inventory` | `before_path`, `after_path`, `output_dir` | Due percorsi da 01 | 200 | Confronto | Identità, nomi e appartenenze stabili. Variazioni di alimentazione separate in `group_state_changes`. Nessuna modifica strutturale. ASM-018. |
@@ -204,7 +245,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | 19 | `run_voice_ready_check` | `output_dir` | Due esecuzioni consecutive in una cartella separata | 200 | Parziale | Prima 21 OK e confronto saltato. Poi 22 OK. Entrambe con 13 passaggi facoltativi indisponibili su 35 e zero errori. |
 | 20 | `apply_alexa_yaml_plan` | `report_path`, `expected_source_hash`, `yaml_path`, `actions`, `max_actions`, `execute`, `confirm`, `output_dir` | Piano 13, impronta, file YAML e limite di un'azione | 200 | Scrittura e recupero | Aggiunta una sola esclusione, poi ripristino da copia. Impronta errata respinta con 400. Vedi ASM-017 e ASM-023. |
 | 21 | `list_rooms` | `output_dir` | Inventario Alexa | 200 | Lettura | Elenco dei gruppi con verifica dei nomi duplicati e dei gruppi vuoti. |
-| 22 | `build_room_membership_editor` | `output_dir` | Gruppi e membri presenti | 200 | Lettura | Le appartenenze nell'editor coincidono con l'inventario. |
+| 22 | `build_room_membership_editor` | `output_dir` | Gruppi e membri presenti, poi selezione esplicita dal pannello | 200 | Proposta | 14G, editor standard in lettura e proposte mirate di aggiunta, spostamento e rimozione. Stato obsoleto respinto con 409. |
 | 23 | `audit_complex_devices` | `output_dir` | Inventario con luci a colori | 200 | Analisi | Classifica le capacità colore e controlla i duplicati logici. |
 
 ## Luci composte
@@ -244,11 +285,11 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
-| 42 | `rename_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `new_name`, `expected_current_name`, `execute`, `allow_multiple`, `output_dir` | Dispositivo virtuale univoco, produttore e nome attuale verificati | 200 | Rinomina Alexa | 14F, due rinomine tramite coda. Risposta e inventario confermano il nome di prova e poi il nome iniziale sullo stesso identificativo. |
+| 42 | `rename_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `new_name`, `expected_current_name`, `execute`, `allow_multiple`, `output_dir` | Dispositivo virtuale con nome attuale verificato | 200 | Rinomina Alexa | 14F e 14G, nome modificato e ripristinato. In 14G il modulo verifica il nuovo nome sullo stesso identificativo. |
 | 43 | `rename_group` | `group_name`, `group_id`, `new_name`, `expected_current_name`, `execute`, `output_dir` | Gruppo temporaneo in 14D e proposta dal pannello in 14E | 200 | Rinomina Alexa | In 14D rinomina reale con lo stesso identificativo dopo la rilettura. In 14E anteprima autenticata dai pulsanti ed esecuzione completa con Alexa simulata. |
 | 44 | `delete_group` | `group_name`, `group_id`, `expected_current_name`, `execute`, `confirm`, `output_dir` | Gruppo con membri in 14C e gruppi vuoti in 14D e 14F | 200 | Eliminazione Alexa | `SKIPPED` con `group_not_empty` sul primo. Eliminati i gruppi temporanei dopo anteprime individuali, verificati identificativi e assenza finale. |
-| 45 | `add_endpoint_to_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Dispositivo virtuale e gruppi temporanei | 200 | Aggiunta Alexa | 14F, aggiunta ad A e poi a B tramite coda. Appartenenza a B confermata prima di rimuovere A. |
-| 46 | `remove_endpoint_from_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Appartenenza verificata in ciascuna stanza | 200 | Rimozione Alexa | 14F, rimozione da A durante lo spostamento e poi da B. Verificati prima solo B e infine nessuna assegnazione. |
+| 45 | `add_endpoint_to_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Dispositivo virtuale e due gruppi temporanei | 200 | Aggiunta Alexa | 14F e 14G, aggiunta ad A e poi a B. Presenza in B confermata prima di rimuovere A. |
+| 46 | `remove_endpoint_from_group` | `group_name`, `group_id`, `entity_id`, `name`, `endpoint_id`, `manufacturer`, `execute`, `allow_multiple`, `output_dir` | Appartenenza verificata in ciascuna stanza | 200 | Rimozione Alexa | 14F e 14G, rimozione da A durante lo spostamento e poi da B. Verificati prima solo B e infine nessuna assegnazione. |
 | 47 | `delete_endpoint` | `entity_id`, `name`, `endpoint_id`, `manufacturer`, `expected_current_name`, `execute`, `confirm`, `allow_multiple`, `output_dir` | Dispositivo virtuale isolato, nome originale ripristinato | 200 | Eliminazione Alexa | Nome atteso facoltativo in anteprima e obbligatorio per eseguire (ASM-020). In 14F un solo bersaglio confermato, HTTP 200 e assenza in tre letture successive. |
 | 48 | `sync_rooms_from_ha_areas` | `domains`, `manufacturer`, `remove_wrong_groups`, `execute`, `confirm`, `max_actions`, `output_dir` | Registri locali senza corrispondenze, rimozioni disabilitate | 200 | Nessun candidato | Righe con `entity_not_found`, zero operazioni. Con `ignore_path` non vuoto restituisce 400. |
 | 49 | `suggest_ha_areas_from_alexa` | `domains`, `manufacturer`, `output_dir` | Inventario e registri locali | 200 | Nessun candidato | Valutazione eseguita, righe saltate. Nessuna assegnazione utilizzabile in questa installazione. |
@@ -272,7 +313,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
 | 59 | `control_master_light` | `master_entity`, `power_entity`, `feature_entity`, `operation`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `execute`, `confirm` | Tre stati virtuali, prima senza policy e poi con abbinamento valido | 400 | Blocco previsto | Evento `failed` con istruzioni specifiche per `semantic_policy_missing` e `feature_must_be_registered_matter_light`. Nessun nodo Matter. ASM-019. |
-| 60 | `build_rename_advisor` | `manufacturer`, `include_external`, `output_dir` | Letture con e senza dispositivi esterni, poi scelta esplicita di un gruppo dal pannello | 200 | Proposta | In 14E una rinomina verificata in anteprima con 43. Nome occupato respinto con 409. Suggerimento per un nome tecnico verificato con dati sintetici. |
+| 60 | `build_rename_advisor` | `manufacturer`, `include_external`, `output_dir` | Letture generali e scelta di un gruppo o dispositivo dal pannello | 200 | Proposta | 14E, anteprima con 43. In 14G il modulo prepara una sola rinomina per 42. Nome occupato respinto con 409. |
 
 ## Rilievi
 

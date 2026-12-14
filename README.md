@@ -22,6 +22,14 @@ from that room. We restored the name and removed all test objects.
 We also verified file writes, backup recovery, floor assignment and entity
 area rollback on the separate Home Assistant instance.
 
+**Manage a device.** Choose **Risolvi → Gestisci un dispositivo Alexa**.
+Refresh the list, search by device or room, then choose rename, add, move
+or remove. **Prepara la modifica** opens a review of just that change.
+Check the names and both rooms before confirming. A move adds the destination
+and verifies membership before dropping the source. Removing from a room
+keeps the device on Alexa. Home Assistant areas and entity IDs stay unchanged.
+See the [device walkthrough](docs/VERIFICA_PANNELLO_IT.md#fase-14g).
+
 **Rename an Alexa group.** Choose **Risolvi → Rinomina un gruppo Alexa**.
 Select the group, enter the new name and choose **Prepara la rinomina**.
 Review both names and run **Anteprima coda** before confirming. The panel
