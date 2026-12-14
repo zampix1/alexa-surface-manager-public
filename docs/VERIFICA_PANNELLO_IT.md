@@ -1,8 +1,31 @@
 # Revisione del pannello prima della beta
 
 **Aggiornamento del 14 dicembre 2026.** Le fasi 4–10 riportano prove con
-dati sintetici. Le fasi 11–14E includono un collaudo su una seconda istanza
+dati sintetici. Le fasi 11–14F includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
+
+## Fase 14F
+
+### Come controllare uno spostamento tra stanze
+
+1. Verifica nell'inventario che il dispositivo appartenga alla stanza di
+   partenza e che la destinazione sia quella desiderata.
+2. Se il piano propone entrambe le operazioni, seleziona insieme l'aggiunta
+   alla nuova stanza e la rimozione dalla precedente. Controlla che riguardino
+   lo stesso dispositivo. Esegui **Anteprima coda** e rivedi le due righe.
+3. Dopo la conferma la coda esegue prima l'aggiunta e aggiorna l'inventario.
+   Se non trova il dispositivo nella destinazione, salta la rimozione.
+   Il dispositivo potrebbe essere in entrambe le stanze. Aggiorna l'inventario
+   prima di riprovare. Una rimozione selezionata da sola non ha questa protezione.
+4. Verifica che il dispositivo compaia solo nella stanza prevista tra le due.
+   Per annullare una modifica diretta prepara una nuova operazione inversa.
+
+Nella [prova reale](MATRICE_SERVIZI_14A_IT.md#fase-14f) abbiamo selezionato
+per prima la rimozione. Il JavaScript del pannello ha invertito l'ordine
+e verificato l'aggiunta. Abbiamo controllato a parte il risultato finale.
+La prova ha usato proposte manuali, i servizi installati e il catalogo Alexa.
+Il [test automatico](../custom_components/alexa_surface_manager/tests/test_panel_endpoint_lifecycle.py)
+simula anche la mancata conferma della destinazione.
 
 ## Fase 14E
 

@@ -3,7 +3,7 @@
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
 Per le chiamate dirette di Home Assistant consulta la
-[matrice dei 60 servizi aggiornata alla fase 14E](MATRICE_SERVIZI_14A_IT.md).
+[matrice dei 60 servizi aggiornata alla fase 14F](MATRICE_SERVIZI_14A_IT.md).
 In **Risolvi → Rinomina un gruppo Alexa** puoi scegliere il gruppo e
 preparare una rinomina da verificare in coda. La
 [procedura 14E](VERIFICA_PANNELLO_IT.md#fase-14e) descrive i controlli
@@ -11,6 +11,8 @@ e la rilettura dopo la conferma.
 La [prova della coda su Alexa](VERIFICA_PANNELLO_IT.md#fase-14d) ha
 verificato la rinomina di un gruppo vuoto da una proposta manuale.
 La creazione e la rimozione sono passate dai servizi HA di ASM.
+La [prova con un dispositivo virtuale](VERIFICA_PANNELLO_IT.md#fase-14f)
+ha verificato le altre tre operazioni della coda sul catalogo reale.
 Le tabelle qui sotto descrivono il pannello e le prove sintetiche precedenti.
 
 ## Verifica dopo le fasi 4–10

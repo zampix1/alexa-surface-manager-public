@@ -15,8 +15,10 @@ the inventory only. Reconciliation proposals could affect the shared account.
 Queue execution requires a fresh proposal and a matching preview. We created
 an empty Alexa group, renamed it through the queue from a manually prepared
 proposal and deleted it through ASM. Two fresh inventories matched the
-original catalog. For endpoint renames and membership changes, we verified
-live previews and simulated execution.
+original catalog. On a temporary virtual device we also verified the other
+three [queue operations on Alexa](docs/MATRICE_SERVIZI_14A_IT.md#fase-14f).
+ASM renamed it, added it to one room, moved it to another and removed it
+from that room. We restored the name and removed all test objects.
 We also verified file writes, backup recovery, floor assignment and entity
 area rollback on the separate Home Assistant instance.
 

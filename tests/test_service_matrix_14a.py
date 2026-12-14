@@ -54,13 +54,17 @@ class ServiceMatrix14ATest(unittest.TestCase):
         self.assertEqual({i for i, status in rows.items() if status in local}, {7, 16, 20, 38, 41, 50, 58})
         self.assertEqual(
             {i: status for i, status in rows.items() if "Alexa" in status},
-            {38: "Scrittura HA e Alexa", 43: "Rinomina Alexa", 44: "Eliminazione Alexa"},
+            {
+                38: "Scrittura HA e Alexa", 42: "Rinomina Alexa", 43: "Rinomina Alexa",
+                44: "Eliminazione Alexa", 45: "Aggiunta Alexa", 46: "Rimozione Alexa",
+                47: "Eliminazione Alexa",
+            },
         )
-        for i in (42, 45, 46):
-            self.assertEqual(rows[i], "Anteprima")
+        self.assertEqual({i for i, status in rows.items() if status == "Anteprima"}, {3, 40})
         self.assertEqual(rows[39], "Piano")
         self.assertEqual(rows[40], "Anteprima")
         self.assertEqual(rows[60], "Proposta")
+        self.assertIn("## Fase 14F", matrix)
         self.assertIn("## Fase 14E", matrix)
         self.assertIn("## Fase 14D", matrix)
         self.assertIn("## Fase 14C", matrix)

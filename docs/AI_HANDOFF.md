@@ -27,8 +27,8 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14E run on Windows with Python 3.13 passed 941 tests with 8 skips
-(886 integration cases and 63 repository cases). Seven require non-distributed
+The phase 14F run on Windows with Python 3.13 passed 943 tests with 8 skips
+(888 integration cases and 63 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -171,13 +171,35 @@ used simulated cloud data with real panel handlers. Verified cancellation,
 one confirmed rename per run, readback by identity and empty queue on reload.
 The [matrix](MATRICE_SERVIZI_14A_IT.md#fase-14e) records these boundaries.
 
+## Phase 14F · Virtual device on Alexa
+
+The [targeted run](MATRICE_SERVIZI_14A_IT.md#fase-14f) used the same 51
+installed files as 14E. An existing Smart Home skill published a single
+in-memory virtual switch with a targeted event. The separate test instance
+observed it through AMP. Account-wide discovery and the built-in adoption
+workflow remain untested. No physical commands were issued.
+
+The panel JavaScript ran in Node with simulated controls and live API calls.
+Operator proposals went through 39. The queue executed six reviewed writes
+across 42, 45 and 46. Selecting removal first still resulted in addition,
+an inventory read confirming both memberships, then removal. Independent
+reads confirmed the destination alone, later no membership and finally the
+original name. The offline regression also covers a missing destination.
+
+After separate previews and confirmations, 44 deleted both empty groups
+and 47 removed the test endpoint. Three distinct inventories matched the
+original identities, names, memberships and hierarchy. Verify report files
+and revisions when correlating events from both the panel and direct calls.
+We restored panel options, removed temporary files and checked the original
+reports, installed files, services and diagnostics. All four queue operation
+types now have live coverage across 14D and 14F.
+
 ## Before distribution
 
-1. Test the other three queue operations on dedicated
-   test endpoints with explicit authorization. Verify endpoint renaming,
-   membership addition, removal and restoration in fresh inventories.
-   Simulations include expired tickets and changed cloud IDs. A live
-   write from the new group form would require a separate authorized target.
+1. Test proposals generated directly by the panel for endpoint renames and
+   room changes. Check whether the operator can complete each task without
+   preparing a report by hand. Keep expired tickets and changed cloud IDs
+   in simulation. Any further live writes require dedicated, authorized targets.
 2. Test generated light templates with the required scripts or compatible
    Matter hardware. Verify recovery from power loss and state readback.
 3. Recheck ambiguous area plans, roomless and retired endpoints, Echo context,

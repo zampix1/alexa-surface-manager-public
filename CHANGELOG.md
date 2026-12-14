@@ -52,6 +52,16 @@ has been published.
   Home Assistant instance. Tested role checks, read-only inventory, removal,
   immediate reinstallation and automatic option changes.
 
+### Phase 14F virtual device and room changes
+
+- Verified endpoint renaming, addition and removal through the panel queue
+  on Alexa. The queue confirmed the destination before removing the source.
+  ASM removed both temporary groups and the restored virtual device.
+  Three subsequent inventories matched the original catalog structure.
+- Added offline coverage for the full cycle and for an accepted addition
+  missing from the next inventory. The latter preserves the original
+  membership. No changes to the installed component in this phase.
+
 ### Phase 14E group rename proposals
 
 - Fixed ASM-026. Prepare a group rename in **Risolvi** and review the old
