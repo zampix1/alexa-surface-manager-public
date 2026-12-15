@@ -2,7 +2,7 @@
 name = "alexa-surface-manager"
 description = "Home Assistant custom integration: audit and manage the Alexa-exposed device surface"
 # Version is owned by custom_components/alexa_surface_manager/manifest.json.
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 requires-python = ">=3.12"
 
 [tool.pytest.ini_options]

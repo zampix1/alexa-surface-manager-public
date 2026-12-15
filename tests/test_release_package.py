@@ -29,9 +29,9 @@ _spec.loader.exec_module(build_release_zip)
 
 EXPECTED_SERVICE_COUNT = 60
 
-# R2-B2: the intended first public prerelease. manifest.json is the single
+# Target prerelease. manifest.json is the single
 # authoritative version source; everything else must agree with it.
-INTENDED_VERSION = "0.1.0-beta.1"
+INTENDED_VERSION = "0.1.0-beta.2"
 
 # R2-B1: the pre-rename integration domain. Only its profanity prefix is
 # scanned for, so every case/separator variant is caught in one pass.

@@ -219,9 +219,9 @@ class RepositoryShapeContracts(unittest.TestCase):
         # these digests. A reviewed document must never change silently.
         reviewed = {
             "docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf":
-                "f15ce538c430b9367389ca2372a09bdb7ff993bd4a971e887a08536d8a1439e2",
+                "e60bb4bfd99bc9fadd658124041e51a2742b0d04f7b9e65c59f3bea24d816489",
             "docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf":
-                "8ea1fac58749d301999adc5bbbe366cd20e3f2bf33cef197050d20b062df02a8",
+                "cdc60debb55ffddd8242ad40869c98762549217f0d2b10dffed1d0be787b0269",
         }
         paths = {_rel(p) for p in REPO_ROOT.rglob("*")
                  if p.is_file() and p.suffix.lower() == ".pdf"

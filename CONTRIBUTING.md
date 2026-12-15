@@ -73,7 +73,7 @@ during `0.x` require a minor version bump and an explicit changelog entry.
 Installations using a legacy domain must follow the [migration guide](MIGRATION.md).
 Keep domain migrations out of ordinary releases.
 
-The manifest currently identifies the candidate as `0.1.0-beta.1`.
+The manifest currently identifies the candidate as `0.1.0-beta.2`.
 Recheck the version and release notes before tagging.
 
 ## Pull requests

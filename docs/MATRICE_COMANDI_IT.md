@@ -3,7 +3,7 @@
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
 Per le chiamate dirette di Home Assistant consulta la
-[matrice dei 60 servizi aggiornata alla beta 1](MATRICE_SERVIZI_14A_IT.md).
+[matrice dei 60 servizi aggiornata alla beta 2](MATRICE_SERVIZI_14A_IT.md).
 La [verifica finale](VERIFICA_PANNELLO_IT.md#fase-15) copre entrambe le
 larghezze dello schermo, il wizard e i comandi che richiedono altri dati.
 La [prova 14H](VERIFICA_PANNELLO_IT.md#fase-14h) copre **Precedenti**,

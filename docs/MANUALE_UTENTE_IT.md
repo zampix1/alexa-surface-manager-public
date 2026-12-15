@@ -5,7 +5,7 @@
 > intervenire. La [revisione del pannello](VERIFICA_PANNELLO_IT.md) e la
 > [matrice dei servizi](MATRICE_COMANDI_IT.md) descrivono le prove locali.
 
-> **Versione integrazione:** `0.1.0-beta.1` · **Dominio:** `alexa_surface_manager`
+> **Versione integrazione:** `0.1.0-beta.2` · **Dominio:** `alexa_surface_manager`
 > Il manuale copre il pannello per gli amministratori. Il riferimento
 > tecnico distingue 59 servizi per gli utenti e un controller interno.
 
@@ -59,20 +59,26 @@ Prima di iniziare salva un backup. Scegli un solo metodo di installazione.
    `https://github.com/zampix1/alexa-surface-manager-public`.
    Completa il [collegamento a GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github)
    quando richiesto. Se compare la scelta del tipo, seleziona **Integrazione**.
-2. Apri **Alexa Surface Manager**. Per la prima beta seleziona
-   `0.1.0-beta.1`. Se vedi una sigla di sette caratteri, stai guardando
+2. Apri **Alexa Surface Manager**. Includi le versioni preliminari e seleziona
+   `0.1.0-beta.2`. Se vedi una sigla di sette caratteri, stai guardando
    una revisione del ramo di sviluppo. Apri il menu ⋮ per scegliere
    **Installa un’altra versione** e controlla la versione prima di confermare.
 3. Riavvia Home Assistant se richiesto. Alla prima installazione aggiungi
    l’integrazione da **Impostazioni → Dispositivi e servizi**. Se ASM è
    già configurato, conserva la voce esistente.
-4. Per ricevere le beta successive, includi le versioni preliminari di ASM.
-   Controlla **Impostazioni → Aggiornamenti**, verifica la versione proposta
-   e seleziona **Aggiorna**. Dopo il riavvio controlla che la versione
-   installata sia quella scelta e che **Panoramica** mostri i tuoi report.
+
+### Aggiornamento dalla beta.1 con Marketplace
+
+1. Salva un backup. Apri la scheda di ASM nel Marketplace, includi le
+   **versioni preliminari** e aggiorna le informazioni del repository.
+2. In **Impostazioni → Aggiornamenti** seleziona ASM. Verifica che la
+   versione proposta sia `0.1.0-beta.2` e premi **Aggiorna**.
+3. Riavvia Home Assistant. Aggiorna di nuovo la scheda e controlla la
+   versione installata. Apri **Panoramica** e verifica i tuoi report.
+   Mantieni la configurazione esistente.
 
 La [matrice di collaudo](MATRICE_SERVIZI_14A_IT.md#fase-18a) descrive
-il passaggio provato. Se il tag desiderato non appare, per una nuova
+le prove sul Marketplace. Se il tag desiderato non appare, per una nuova
 installazione puoi scegliere il pacchetto manuale.
 
 ### Installazione manuale e opzioni
@@ -232,18 +238,17 @@ nei dati del servizio. Il campo di conferma della coda accetta solo `EXECUTE`.
 Parti con il relè spento e attendi che la lampadina torni raggiungibile.
 Prova il minimo e il massimo, poi passa dal bianco a un colore saturo
 se supportato. Allo spegnimento controlla anche lo stato del relè.
-Quando manca alimentazione, per qualche secondo HA può ancora mostrare
-l’ultimo stato della lampadina.
+Quando manca alimentazione, HA può mostrare l’ultimo stato della
+lampadina anche per alcuni minuti.
 
-Se il colore non risulta confermato, verifica modalità, tonalità e
-saturazione prima di ripetere il comando. Un errore di verifica può
-comparire anche quando la lampadina ha ricevuto il comando. Dalla
-[correzione 18B](MATRICE_SERVIZI_14A_IT.md#fase-18b), in caso di
-discordanza RGB o HS il controller può rileggere una volta il colore
-entro il tempo di verifica, senza inviare una seconda accensione.
-Se imposti la luminosità alla riaccensione, ASM attende una risposta
-Matter sia per lo stato sia per il livello. Se la verifica fallisce,
-controlla la luminosità della lampadina in HA prima di intervenire sul relè.
+**Se la verifica fallisce.** La lampadina può avere ricevuto il comando.
+Prima di ripeterlo controlla in HA modalità, tonalità, saturazione e
+luminosità. Se imposti la luminosità alla riaccensione, ASM attende una
+risposta Matter sia per lo stato sia per il livello. Dalla beta.2, se il
+livello all’avvio o il colore RGB o HS non corrispondono alla richiesta,
+ASM può ripetere la lettura entro il tempo di verifica. Il comando viene
+inviato una sola volta. La [prova su due luci Matter](MATRICE_SERVIZI_14A_IT.md#fase-18b)
+descrive i riscontri dei dispositivi.
 
 ---
 

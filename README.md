@@ -5,12 +5,19 @@ Alexa's device and room inventory with Home Assistant. Use it to investigate
 duplicate device names, missing room assignments and differences between
 what Home Assistant exposes and what Alexa has actually added.
 
-[**Beta 0.1.0-beta.1**](https://github.com/zampix1/alexa-surface-manager-public/releases/tag/0.1.0-beta.1) · [Guida in italiano](docs/USO_QUOTIDIANO_IT.md)
+[**Beta 0.1.0-beta.2**](https://github.com/zampix1/alexa-surface-manager-public/releases/tag/0.1.0-beta.2) · [Guida in italiano](docs/USO_QUOTIDIANO_IT.md)
+
+**Upgrading from beta.1?** Back up Home Assistant and use your existing
+installation method. In Marketplace, include prereleases, refresh the
+repository and select **Update** for `0.1.0-beta.2`. Restart Home Assistant
+and check the installed version. Keep your existing integration entry.
+See the [changelog](CHANGELOG.md) for fixes to brightness and color
+verification on Matter lights with switched power.
 
 The manual ZIP and the built-in Marketplace were tested on a separate
 Home Assistant OS 18.4 instance with Core 2026.12.2 and Alexa Media
-Player 5.24.1. Use one
-account. On a test instance missing your real Home Assistant entities, review
+Player 5.24.1. Use one account. On a test instance missing your real
+Home Assistant entities, review
 the inventory only. Reconciliation proposals could affect the shared account.
 
 **Start with read-only analysis.** The panel keeps selection references only.
@@ -91,7 +98,7 @@ is required for inventory or room analysis.
 
 1. Install **Alexa Media Player** (`alexa_media`) and verify that it can
    access the intended account. Use exactly one configured AMP account.
-2. Download [the beta ZIP](https://github.com/zampix1/alexa-surface-manager-public/releases/download/0.1.0-beta.1/alexa_surface_manager-0.1.0-beta.1.zip).
+2. Download [the beta ZIP](https://github.com/zampix1/alexa-surface-manager-public/releases/download/0.1.0-beta.2/alexa_surface_manager-0.1.0-beta.2.zip).
    Extract it and copy `custom_components/alexa_surface_manager/` into
    `<config>/custom_components/`. Keep a single `custom_components` level.
    Restart Home Assistant.
@@ -115,7 +122,7 @@ Use these steps in place of copying the ZIP. Keep one installation method.
    `https://github.com/zampix1/alexa-surface-manager-public`.
    [Connect GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github)
    when prompted. Select **Integration** if asked.
-3. Open **Alexa Surface Manager**. Select the prerelease `0.1.0-beta.1`
+3. Open **Alexa Surface Manager**. Select the prerelease `0.1.0-beta.2`
    explicitly. Use **Install another version** if the default is a short
    commit ID. That short ID identifies the development branch head.
 4. Install, restart Home Assistant if requested and add the integration

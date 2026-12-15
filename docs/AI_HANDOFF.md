@@ -1,9 +1,10 @@
 # Beta validation record
 
-**2026-12-15 · Beta `0.1.0-beta.1`.** See the
+**2026-12-15 · Beta `0.1.0-beta.2`.** See the
 [releases page](https://github.com/zampix1/alexa-surface-manager-public/releases)
 for published files. Manual installation and the built-in Marketplace
-were tested separately. The source layout change below is unreleased.
+were tested separately. Beta.2 includes the Marketplace layout fix
+and the verified Matter controller changes described in phases 18A and 18B.
 
 ## What this tree contains
 
@@ -14,7 +15,7 @@ were tested separately. The source layout change below is unreleased.
 - The semantic model now checks only the shared Matter/Shelly package by
   default. Users with other wrappers should supply the complete list through
   `package_paths`. The domain, entity identities and 60 service names remain
-  unchanged. No production instance was updated.
+  unchanged. The separate physical trial updated only the light controller.
 - Public tests scan portable indicators, including the scanner source. Reviewed
   PDFs are pinned by digest. Inspect rendered text, annotations, action targets,
   metadata and embedded files before approving another PDF. Keep any local
@@ -28,7 +29,7 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The beta run on Windows with Python 3.13 passed 1,001 tests with 8 skips
+The beta.1 run on Windows with Python 3.13 passed 1,001 tests with 8 skips
 (945 integration cases and 64 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
@@ -295,9 +296,8 @@ The lab update subscription remains configured for prereleases.
 
 Run both test commands in [CONTRIBUTING.md](../CONTRIBUTING.md). The new
 package regression brings the local run to 945 integration and 65 repository
-cases, with 1,002 passing and eight skipped. The published tag still has
-the original layout. To exercise the new layout through GitHub, use a new
-release and leave the old tag intact.
+cases, with 1,002 passing and eight skipped. The beta.1 tag retains
+the original layout. Beta.2 is the first tag targeting the new layout.
 
 ## Phase 18B · Matter lights with switched power
 

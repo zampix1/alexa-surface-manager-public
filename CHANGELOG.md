@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.2 · 2026-12-15
 
 - Recheck Matter hue and saturation once if they still disagree after
   leaving white mode. The controller keeps the original verification
@@ -12,8 +12,10 @@
 - Move synthetic tests and fixtures outside the integration directory.
   The Marketplace installs this whole directory, including 98 test files
   in the original beta tag. The new source layout and the manual ZIP now
-  ship the same runtime files. The published tag and ZIP are unchanged.
-- Document the built-in Marketplace and how to select a prerelease.
+  ship the same runtime files. The beta.1 tag and ZIP are unchanged.
+- Update both Italian guides, including Marketplace upgrades and how to
+  verify the light after power returns. The domain, service schemas and
+  configuration entry are unchanged.
 
 ## 0.1.0-beta.1 · 2026-12-15
 

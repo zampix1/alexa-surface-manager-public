@@ -1,6 +1,6 @@
 # Installation contract
 
-These requirements apply to version `0.1.0-beta.1`.
+These requirements apply to version `0.1.0-beta.2`.
 See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
 
 ## 1. Required
@@ -52,7 +52,7 @@ write to the same directory. Use one method for future updates.
    The detected category should be **Integration**.
 2. Select **Alexa Surface Manager**. Include prereleases and check the
    proposed version. If needed, use **Menu → Install another version**.
-   For this beta the expected tag is `0.1.0-beta.1`. A short commit ID
+   For this beta the expected tag is `0.1.0-beta.2`. A short commit ID
    means the default branch is being offered. Confirm only the desired ref.
 3. After installation, restart when requested. Add the configuration entry
    only if it does not exist. Keep **Pre-releases included** enabled for
@@ -66,10 +66,9 @@ The [lab record](MATRICE_SERVIZI_14A_IT.md#fase-18a) covers a repository
 revision installed into an empty component directory, an update to the
 first published prerelease and preservation of an existing ASM entry.
 The Marketplace extracts the component directory from the source archive.
-The original beta tag therefore includes synthetic tests absent from the
-manual ZIP. The corrected layout keeps tests outside the installed tree.
-The fix takes effect for builds from that revision onward. The published
-tag remains unchanged.
+The beta.1 tag therefore includes synthetic tests absent from the manual ZIP.
+From beta.2 onward the source archive keeps tests outside the component
+directory. Both installation methods use the same set of runtime files.
 
 ## 3. Optional
 

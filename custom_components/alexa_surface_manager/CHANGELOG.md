@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-beta.2
+
+- Check power and brightness together on Matter reconnection. Recheck
+  stale startup brightness or RGB/HS feedback without repeating the command.
+- Preserve the startup check when another command interrupts recovery.
+  Reject invalid brightness levels and tighten the tolerance near minimum.
+- Keep synthetic tests outside the directory installed by Marketplace.
+  Existing configuration entries and all 60 service schemas are unchanged.
+
 ## 0.1.0-beta.1
 
 - Search paged device and room inventories, identify shared names and

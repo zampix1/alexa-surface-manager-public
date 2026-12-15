@@ -5,7 +5,7 @@
 > intervenire. La [revisione del pannello](VERIFICA_PANNELLO_IT.md) e la
 > [matrice dei servizi](MATRICE_COMANDI_IT.md) descrivono le prove locali.
 
-> **Versione:** `0.1.0-beta.1` · **Dominio:** `alexa_surface_manager` · **60 servizi.**
+> **Versione:** `0.1.0-beta.2` · **Dominio:** `alexa_surface_manager` · **60 servizi.**
 > Questo è un **riferimento tecnico**, non una copia del manuale utente. Prima di usarlo leggi
 > [docs/MANUALE_UTENTE_IT.md](MANUALE_UTENTE_IT.md) (pannello, modello di sicurezza, casi pratici, workflow).
 > Contratto di installazione e ciclo di vita: [docs/INSTALLATION_CONTRACT.md](INSTALLATION_CONTRACT.md).
@@ -750,7 +750,8 @@ data:
 - **Parametri per `turn_on`.** Puoi indicare `brightness` (1-255) e al massimo uno tra `color_temp_kelvin`, `hs_color` e `rgb_color`. Per `turn_off` ometti tutti e quattro i parametri.
 - **Capacità della lampadina.** Le funzioni richieste devono figurare nella configurazione semantica. Quando HA indica chiaramente le modalità supportate, il controller rifiuta quelle incompatibili anche in anteprima. Rispetta l’intervallo di temperatura dichiarato in kelvin. È prevista una tolleranza per gli arrotondamenti.
 - **Gate reale:** anteprima per impostazione predefinita; esecuzione solo con `execute: true` e `confirm: true`. Non accetta `output_dir`, percorsi, nodo o endpoint.
-- **Accensione.** ASM verifica lo stato del relè. Dopo il ritorno dell’alimentazione o se la lampadina è indisponibile a relè acceso, attende una lettura Matter entro un tempo limitato. Verifica lo stato finale del relè e le proprietà richieste alla lampadina. Se il colore risulta discordante, rilegge gli attributi interessati. I comandi della stessa coppia sono eseguiti in sequenza e non sono ripetuti automaticamente.
+- **Accensione.** Dopo il ritorno dell’alimentazione o se la lampadina è indisponibile a relè acceso, ASM attende la risposta Matter prima di inviare il comando. Con `brightness` controlla sia lo stato sia il livello. Le richieste per la stessa coppia sono eseguite in sequenza. Se una richiesta interrompe la riconnessione, quella successiva deve completare il controllo.
+- **Verifica.** ASM controlla lo stato finale del relè e le proprietà richieste alla lampadina. Se il colore RGB o HS oppure la luminosità all’avvio risultano discordanti, può effettuare una seconda lettura entro lo stesso limite di tempo. Se la discordanza persiste, segnala un errore. Nessun comando viene ripetuto automaticamente.
 - **Esiti.** L’evento distingue `preview`, `on`, `off`, `superseded` (richiesta superata da una più recente), `power_only_off` e `failed`. Se la lampadina è irraggiungibile ma il relè risulta spento dopo il comando, `power_only_off` segnala con un avviso che è stato verificato solo il taglio dell’alimentazione. La verifica si basa sugli stati riferiti dai dispositivi.
 - **Compatibilità:** richiede integrazione Matter attiva e API client riconoscibili. In caso di incompatibilità rifiuta l'operazione prima di comandare. Gli altri master mantengono il percorso precedente finché non vengono convertiti esplicitamente.
 

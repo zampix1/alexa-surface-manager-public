@@ -1,6 +1,6 @@
 # Collaudo dei 60 servizi su Home Assistant · Fasi 14A–18B
 
-**15 dicembre 2026 · Beta `0.1.0-beta.1` · Matrice cumulativa.**
+**15 dicembre 2026 · Beta `0.1.0-beta.2` · Matrice cumulativa.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
 autenticata. La prova in laboratorio ha confrontato i 53 file del pacchetto,
 comprese le due icone. I cicli precedenti usavano 51 file.
