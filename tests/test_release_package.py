@@ -115,11 +115,11 @@ class ReleasePackageTest(unittest.TestCase):
         self.assertEqual(manifest["codeowners"], ["@zampix1"])
         self.assertEqual(
             manifest["documentation"],
-            "https://github.com/zampix1/alexa-surface-manager-public",
+            "https://github.com/zampix1/alexa-surface-manager",
         )
         self.assertEqual(
             manifest["issue_tracker"],
-            "https://github.com/zampix1/alexa-surface-manager-public/issues",
+            "https://github.com/zampix1/alexa-surface-manager/issues",
         )
         self.assertTrue(manifest.get("version"))
 

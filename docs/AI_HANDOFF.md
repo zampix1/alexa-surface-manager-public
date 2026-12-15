@@ -1,10 +1,17 @@
 # Beta validation record
 
 **2026-12-15 · Beta `0.1.0-beta.2`.** See the
-[releases page](https://github.com/zampix1/alexa-surface-manager-public/releases)
+[releases page](https://github.com/zampix1/alexa-surface-manager/releases)
 for published files. Manual installation and the built-in Marketplace
 were tested separately. Beta.2 includes the Marketplace layout fix
 and the verified Matter controller changes described in phases 18A and 18B.
+
+The [project history](../HISTORY.md) distinguishes the original prototype
+from the independent public Git history. The canonical repository is
+[`zampix1/alexa-surface-manager`](https://github.com/zampix1/alexa-surface-manager).
+Its GitHub repository ID, public tags and integration domain are unchanged.
+Use the canonical URL in new documentation and release metadata. Keep the
+former public URL available for clients following redirects.
 
 ## What this tree contains
 
@@ -350,7 +357,9 @@ with 1,013 passing and eight skipped. No public release was changed.
    controller capabilities, helper prerequisites and private discovery failures.
    Label unsupported features explicitly. Never infer adoption from an accepted
    event, or physical action from a simulated voice request.
-4. On the next release, verify automatic detection and an update between
-   two published tags. Check that the installed tree matches the manual
-   ZIP and that old test files are gone. Standalone HACS on older Core
-   versions remains untested.
+4. On the next release, check update detection without a restart.
+   The test instance detected beta.2 after a restart with beta.1 installed
+   and prereleases enabled. After updating and restarting, all 53 files
+   matched the published ZIP. Old test files had already been moved out
+   before the upgrade, so automatic removal remains unverified. Standalone
+   HACS on older Core versions remains untested.

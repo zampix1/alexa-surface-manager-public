@@ -5,7 +5,10 @@ Alexa's device and room inventory with Home Assistant. Use it to investigate
 duplicate device names, missing room assignments and differences between
 what Home Assistant exposes and what Alexa has actually added.
 
-[**Beta 0.1.0-beta.2**](https://github.com/zampix1/alexa-surface-manager-public/releases/tag/0.1.0-beta.2) · [Guida in italiano](docs/USO_QUOTIDIANO_IT.md)
+[**Beta 0.1.0-beta.2**](https://github.com/zampix1/alexa-surface-manager/releases/tag/0.1.0-beta.2) · [Guida in italiano](docs/USO_QUOTIDIANO_IT.md) · [Project history](HISTORY.md)
+
+ASM began on **4 July 2026** as a way to check why an Echo might control
+the wrong light. The first public beta followed on **15 December 2026**.
 
 **Upgrading from beta.1?** Back up Home Assistant and use your existing
 installation method. In Marketplace, include prereleases, refresh the
@@ -98,7 +101,7 @@ is required for inventory or room analysis.
 
 1. Install **Alexa Media Player** (`alexa_media`) and verify that it can
    access the intended account. Use exactly one configured AMP account.
-2. Download [the beta ZIP](https://github.com/zampix1/alexa-surface-manager-public/releases/download/0.1.0-beta.2/alexa_surface_manager-0.1.0-beta.2.zip).
+2. Download [the beta ZIP](https://github.com/zampix1/alexa-surface-manager/releases/download/0.1.0-beta.2/alexa_surface_manager-0.1.0-beta.2.zip).
    Extract it and copy `custom_components/alexa_surface_manager/` into
    `<config>/custom_components/`. Keep a single `custom_components` level.
    Restart Home Assistant.
@@ -119,7 +122,7 @@ Use these steps in place of copying the ZIP. Keep one installation method.
 
 1. Back up Home Assistant and install Alexa Media Player as described above.
 2. In **Settings → Marketplace → Add from link**, paste
-   `https://github.com/zampix1/alexa-surface-manager-public`.
+   `https://github.com/zampix1/alexa-surface-manager`.
    [Connect GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github)
    when prompted. Select **Integration** if asked.
 3. Open **Alexa Surface Manager**. Select the prerelease `0.1.0-beta.2`

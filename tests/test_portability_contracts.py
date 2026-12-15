@@ -143,6 +143,9 @@ class ForbiddenArtifactContracts(unittest.TestCase):
             if rel == allowed_self:  # this file defines the patterns
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
+            if rel == "HISTORY.md":
+                # Only the single quoted prototype name in the origin story.
+                text = text.replace("**FUCK ALEXA**", "", 1)
             if rel in PROFANITY_ALLOWED_FILES:
                 # Even here, only the legacy domain identifier is tolerated.
                 text = LEGACY_DOMAIN.sub("", text)
@@ -219,9 +222,9 @@ class RepositoryShapeContracts(unittest.TestCase):
         # these digests. A reviewed document must never change silently.
         reviewed = {
             "docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf":
-                "e60bb4bfd99bc9fadd658124041e51a2742b0d04f7b9e65c59f3bea24d816489",
+                "876873ba320038722e24ed739ea46ad8ee0e17eeb4ee7d146fa1df27f1c8a39e",
             "docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf":
-                "cdc60debb55ffddd8242ad40869c98762549217f0d2b10dffed1d0be787b0269",
+                "924fdf3a53da19120ebfb24022682167e0edc283955e0080a5a40b6df497a7cf",
         }
         paths = {_rel(p) for p in REPO_ROOT.rglob("*")
                  if p.is_file() and p.suffix.lower() == ".pdf"
@@ -245,7 +248,7 @@ class RepositoryShapeContracts(unittest.TestCase):
                 })
             self.assertEqual({url.decode("ascii").split("/blob/main/")[-1] for url in links}, expected)
             for link in links:
-                prefix = b"https://github.com/zampix1/alexa-surface-manager-public/blob/main/"
+                prefix = b"https://github.com/zampix1/alexa-surface-manager/blob/main/"
                 self.assertTrue(link.startswith(prefix))
                 path, _, fragment = link[len(prefix):].decode("ascii").partition("#")
                 target = (REPO_ROOT / path).resolve()

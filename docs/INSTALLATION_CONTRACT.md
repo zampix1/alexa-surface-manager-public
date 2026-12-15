@@ -48,7 +48,7 @@ write to the same directory. Use one method for future updates.
 
 1. Select **Settings → Marketplace → Add from link**. Connect GitHub using
    the [Home Assistant device flow](https://www.home-assistant.io/integrations/marketplace/#connecting-github).
-   Paste `https://github.com/zampix1/alexa-surface-manager-public`.
+   Paste `https://github.com/zampix1/alexa-surface-manager`.
    The detected category should be **Integration**.
 2. Select **Alexa Surface Manager**. Include prereleases and check the
    proposed version. If needed, use **Menu → Install another version**.

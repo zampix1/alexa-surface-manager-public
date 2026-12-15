@@ -56,7 +56,7 @@ Da Home Assistant 2026.11 [HACS è integrato in Marketplace](https://www.hacs.xy
 Prima di iniziare salva un backup. Scegli un solo metodo di installazione.
 
 1. Vai in **Impostazioni → Marketplace → Aggiungi da link** e incolla
-   `https://github.com/zampix1/alexa-surface-manager-public`.
+   `https://github.com/zampix1/alexa-surface-manager`.
    Completa il [collegamento a GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github)
    quando richiesto. Se compare la scelta del tipo, seleziona **Integrazione**.
 2. Apri **Alexa Surface Manager**. Includi le versioni preliminari e seleziona
