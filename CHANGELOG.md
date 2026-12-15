@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Recheck Matter hue and saturation once if they still disagree after
+  leaving white mode. The controller keeps the original verification
+  deadline and sends no extra light command.
+- Require a fresh readiness check after interrupted power recovery.
+  When brightness is requested on startup, check both power and level
+  before writing and resample a stale level once. Reject invalid brightness
+  feedback and tighten the tolerance near minimum.
 - Move synthetic tests and fixtures outside the integration directory.
   The Marketplace installs this whole directory, including 98 test files
   in the original beta tag. The new source layout and the manual ZIP now

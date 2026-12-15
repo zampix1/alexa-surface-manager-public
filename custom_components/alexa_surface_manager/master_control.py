@@ -52,6 +52,7 @@ class MasterController:
         self._sleep = sleep
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._generations: dict[tuple[str, str], int] = {}
+        self._pending_readiness: set[tuple[str, str]] = set()
 
     async def control(self, master_entity: str, power_entity: str, feature_entity: str,
                       operation: str, payload: dict[str, Any], port: MasterControlPort) -> dict[str, Any]:
@@ -72,20 +73,30 @@ class MasterController:
             async with self._locks.setdefault(pair, asyncio.Lock()):
                 current()
                 if operation == "turn_off":
+                    # Power may return externally before HA invalidates the bulb cache.
+                    self._pending_readiness.add(pair)
                     await self._off(power_entity, feature_entity, port, current, outcome)
                 else:
                     def powered() -> bool:
                         return port.state(power_entity).get("state") == "on"
 
-                    was_on = powered()
-                    if not was_on:
+                    if not powered():
+                        # Remember the transition before the first await. A replacement
+                        # request must finish the probe even after failure or cancellation.
+                        self._pending_readiness.add(pair)
                         await port.call(power_entity.split(".", 1)[0], "turn_on", {"entity_id": power_entity})
                         if not await self._settled(powered, current):
                             raise MasterControlError("power_on_verification_failed", outcome)
-                    if not was_on or port.state(feature_entity).get("state") not in {"on", "off"}:
-                        await self._ready(feature_entity, port, current, outcome)
+                    elif port.state(feature_entity).get("state") not in {"on", "off"}:
+                        self._pending_readiness.add(pair)
+                    if pair in self._pending_readiness:
+                        # The level probe also reads OnOff. A reconnecting bulb
+                        # must answer for the requested level cluster before use.
+                        probe = "level" if "brightness" in payload else "ready"
+                        await self._ready(feature_entity, probe, port, current, outcome)
                         if not powered():
                             raise MasterControlError("power_on_verification_failed", outcome)
+                        self._pending_readiness.discard(pair)
                     await port.call("light", "turn_on", {"entity_id": feature_entity, **payload})
                     current()
                     await self._sleep(0)
@@ -102,6 +113,7 @@ class MasterController:
 
     async def _verify_on(self, power: str, feature: str, payload: dict[str, Any],
                          port: MasterControlPort, current, outcome: dict[str, Any]) -> None:
+        after_startup = outcome["readiness_verified"]
         checks = [("ready", "on_verification_failed", lambda state: state.get("state") == "on")]
         if any(key in payload for key in ("hs_color", "rgb_color", "color_temp_kelvin")):
             checks.append(("color", "color_verification_failed", lambda state: self._matches_color(state, payload)))
@@ -112,7 +124,22 @@ class MasterController:
                 await self._refresh(feature, kind, port, current, outcome)
                 if kind == "ready":
                     outcome["readiness_verified"] = True
-                if not await self._settled(lambda: matches(port.state(feature)), current):
+
+                def confirmed() -> bool:
+                    return matches(port.state(feature))
+
+                deadline = self._clock() + self.state_timeout
+                if (kind == "color" and "color_temp_kelvin" not in payload) or (kind == "level" and after_startup):
+                    # A first sample can still have pre-reconnect brightness
+                    # or the saturation from white mode. Allow notifications
+                    # half the window, then sample once more. Never resend.
+                    midpoint = deadline - self.state_timeout / 2
+                    if not await self._settled(confirmed, current, deadline=midpoint):
+                        if port.state(power).get("state") != "on":
+                            raise MasterControlError("power_on_verification_failed", outcome)
+                        if self._clock() < deadline:
+                            await self._refresh(feature, kind, port, current, outcome, deadline=deadline)
+                if not await self._settled(confirmed, current, deadline=deadline):
                     raise MasterControlError(code, outcome)
 
         # A later read can invalidate earlier feedback (e.g. level also reads OnOff).
@@ -123,14 +150,14 @@ class MasterController:
             if not matches(final):
                 raise MasterControlError(code, outcome)
 
-    async def _ready(self, feature: str, port: MasterControlPort, current,
+    async def _ready(self, feature: str, probe: str, port: MasterControlPort, current,
                      outcome: dict[str, Any]) -> None:
         deadline = self._clock() + self.readiness_timeout
         last_error: Exception | None = None
         while (remaining := deadline - self._clock()) > 0:
             current()
             try:
-                fresh = await asyncio.wait_for(port.read(feature, "ready"), min(self.read_timeout, remaining))
+                fresh = await asyncio.wait_for(port.read(feature, probe), min(self.read_timeout, remaining))
                 current()
                 if not isinstance(fresh, dict) or not fresh:
                     raise ValueError("empty fresh read")
@@ -152,9 +179,10 @@ class MasterController:
         raise MasterControlError("readiness_timeout", outcome) from last_error
 
     async def _refresh(self, feature: str, kind: str, port: MasterControlPort, current,
-                       outcome: dict[str, Any]) -> None:
+                       outcome: dict[str, Any], *, deadline: float | None = None) -> None:
         try:
-            fresh = await asyncio.wait_for(port.read(feature, kind), self.read_timeout)
+            timeout = self.read_timeout if deadline is None else min(self.read_timeout, deadline - self._clock())
+            fresh = await asyncio.wait_for(port.read(feature, kind), timeout)
             current()
             if not isinstance(fresh, dict) or not fresh:
                 raise ValueError("empty fresh read")
@@ -167,9 +195,11 @@ class MasterController:
             raise MasterControlError("refresh_failed", outcome) from err
         outcome["refreshed"] = True
 
-    async def _settled(self, matches: Callable[[], bool], current: Callable[[], None]) -> bool:
+    async def _settled(self, matches: Callable[[], bool], current: Callable[[], None],
+                       *, deadline: float | None = None) -> bool:
         """Allow HA's debounced state publication to follow the fresh device read."""
-        deadline = self._clock() + self.state_timeout
+        if deadline is None:
+            deadline = self._clock() + self.state_timeout
         while True:
             current()
             if matches():
@@ -261,4 +291,10 @@ class MasterController:
     @classmethod
     def _matches_level(cls, state: dict[str, Any], payload: dict[str, Any]) -> bool:
         actual = (state.get("attributes") or {}).get("brightness")
-        return cls._number(actual) and abs(actual - payload["brightness"]) <= 3
+        if not cls._number(actual) or not 1 <= actual <= 255:
+            return False
+        expected = payload["brightness"]
+        # Near the minimum, allow one step of Matter/HA rounding. The usual
+        # three-step tolerance would accept quadruple the requested level.
+        tolerance = 1 if min(actual, expected) <= 3 else 3
+        return abs(actual - expected) <= tolerance

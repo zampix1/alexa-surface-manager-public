@@ -227,7 +227,7 @@ class MasterControlHandlerTest(unittest.IsolatedAsyncioTestCase):
         hass.services.async_call.side_effect = command
         client._signal_event = publish
         client.read_attribute.side_effect = [
-            {"1/6/0": False},
+            {"1/6/0": False, "1/8/0": 96},
             {"1/768/8": 0, "1/768/0": 0, "1/768/1": 254, "1/768/7": None},
             {"1/6/0": True, "1/8/0": 123},
             {"1/768/8": 2, "1/768/0": 0, "1/768/1": 254, "1/768/7": 286},

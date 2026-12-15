@@ -228,6 +228,23 @@ nei dati del servizio. Il campo di conferma della coda accetta solo `EXECUTE`.
    l'esposizione ad Alexa. Se mancano azioni degli script, configurale prima
    dell’uso. Il piano locale richiede installazione manuale e prova fisica.
 
+**Controllo dopo l’installazione.** Comanda la luce composta da HA.
+Parti con il relè spento e attendi che la lampadina torni raggiungibile.
+Prova il minimo e il massimo, poi passa dal bianco a un colore saturo
+se supportato. Allo spegnimento controlla anche lo stato del relè.
+Quando manca alimentazione, per qualche secondo HA può ancora mostrare
+l’ultimo stato della lampadina.
+
+Se il colore non risulta confermato, verifica modalità, tonalità e
+saturazione prima di ripetere il comando. Un errore di verifica può
+comparire anche quando la lampadina ha ricevuto il comando. Dalla
+[correzione 18B](MATRICE_SERVIZI_14A_IT.md#fase-18b), in caso di
+discordanza RGB o HS il controller può rileggere una volta il colore
+entro il tempo di verifica, senza inviare una seconda accensione.
+Se imposti la luminosità alla riaccensione, ASM attende una risposta
+Matter sia per lo stato sia per il livello. Se la verifica fallisce,
+controlla la luminosità della lampadina in HA prima di intervenire sul relè.
+
 ---
 
 ## 5. Capire i badge e gli effetti

@@ -1,9 +1,10 @@
-# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–18A
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–18B
 
 **15 dicembre 2026 · Beta `0.1.0-beta.1` · Matrice cumulativa.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
-autenticata. L’ultima verifica ha confrontato i 53 file del pacchetto,
+autenticata. La prova in laboratorio ha confrontato i 53 file del pacchetto,
 comprese le due icone. I cicli precedenti usavano 51 file.
+La [fase 18B](#fase-18b) usa un’installazione separata con due luci fisiche.
 La [fase 18A](#fase-18a) verifica il Marketplace e l’aggiornamento alla beta.
 Le [fasi 14I–16](#beta-1) coprono luci composte, aree, voce e installazione.
 La [fase 14H](#fase-14h) verifica gli inventari estesi, la ricerca e gli omonimi.
@@ -37,6 +38,57 @@ almeno una proposta. In 20 `actions` è invece un filtro facoltativo.
 Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
 non replica i dispositivi della casa. Non usare un suo piano per ripulire
 un account condiviso.
+
+## Fase 18B
+
+Su Core 2026.12.1 abbiamo usato due luci composte già configurate,
+ciascuna con relè dedicato e lampadina Matter. I comandi sono passati
+dalle luci template al servizio 59. Abbiamo confrontato eventi ASM,
+stati HA, letture Matter e potenza sui due canali. Il controller iniziale
+differiva dal sorgente della beta anche a parità di versione dichiarata.
+
+| Prova iniziale | Riscontro |
+|---|---|
+| Avvio e ripristino | Entrambe hanno completato l’avvio da spente. Dopo lo spegnimento del relè e circa 11 s senza alimentazione, il comando con bianco a 4.000 K e livello 96 è riuscito in circa 9 e 11 s. |
+| Luminosità e bianco | Entrambe hanno riportato i livelli 1 e 255. Per 2.700, 3.000, 4.000 e 5.500 K abbiamo letto rispettivamente 2.702, 3.003, 4.000 e 5.524 K. |
+| Colore | Rosso RGB e verde HS confermati su entrambe. Al passaggio da bianco a blu RGB una sola luce ha restituito HTTP 500 con `color_verification_failed`. |
+| Spegnimento | Entrambi i relè e le due luci composte risultavano spenti con 0 W sui canali al termine. |
+
+Dei 26 comandi iniziali, 25 hanno restituito HTTP 200. Nel caso fallito
+HA indicava già la tonalità corretta ma saturazione al 34,6%. Una lettura
+indipendente dello stesso nodo, senza un nuovo comando, ha confermato il
+100%. Riproducendo la sequenza registrata, il controller precedente ha
+segnalato l’errore e il nuovo ha confermato il blu con due letture e una
+sola scrittura. Il secondo controllo resta entro la finestra originale.
+
+Abbiamo aggiornato il solo modulo di controllo e riavviato Core.
+Abbiamo verificato le impronte del componente, il pacchetto YAML invariato
+e la disponibilità degli stessi 60 servizi. Con `execute=false` e
+`confirm=false` entrambe le anteprime del servizio 59 hanno restituito
+HTTP 200 ed evento `preview`. Le anteprime sono escluse dal conteggio
+dei comandi fisici.
+
+Nella ripetizione sono riusciti 25 comandi su 26. Entrambi i passaggi
+dal bianco al blu sono stati confermati da una lettura indipendente.
+Su una luce, dopo il ritorno della corrente, HA riportava ancora il
+livello 97 anziché 40. Il servizio ha segnalato `level_verification_failed`.
+In quel momento mancava una seconda lettura indipendente, quindi non
+sappiamo se il livello fosse rimasto invariato anche sulla lampadina.
+Due ulteriori riaccensioni con la stessa richiesta hanno dato esito
+positivo dopo 12,85 e 10,02 s, con verifica diretta del nodo in entrambi i casi.
+
+Per questo il controllo di avvio, quando è richiesta la luminosità,
+interroga insieme alimentazione e livello prima del comando. Se la prima
+lettura di verifica riporta ancora un valore diverso, ASM può ripeterla
+una volta entro la stessa finestra. Una discordanza persistente resta
+un errore. Nessuna scrittura viene ripetuta automaticamente.
+Questa estensione per il livello è stata verificata con prove simulate
+di riavvio della lampadina, riscontri tardivi e valori errati persistenti.
+Le prove fisiche sopra descritte riguardano il controller con la sola
+correzione del colore e dei controlli di avvio precedenti all’estensione.
+
+Queste prove misurano il riscontro dei dispositivi. Non comprendono
+misure ottiche, comandi vocali o modifiche al catalogo Alexa.
 
 ## Fase 18A
 
@@ -417,7 +469,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
-| 59 | `control_master_light` | `master_entity`, `power_entity`, `feature_entity`, `operation`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `execute`, `confirm` | Tre stati virtuali, prima senza policy e poi con abbinamento valido | 400 | Blocco previsto | Evento `failed` con istruzioni specifiche per `semantic_policy_missing` e `feature_must_be_registered_matter_light`. Nessun nodo Matter. ASM-019. |
+| 59 | `control_master_light` | `master_entity`, `power_entity`, `feature_entity`, `operation`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `execute`, `confirm` | Tre stati virtuali, prima senza policy e poi con abbinamento valido | 400 | Blocco previsto | Evento `failed` con istruzioni per `semantic_policy_missing` e `feature_must_be_registered_matter_light`. Nessun nodo Matter nel laboratorio. ASM-019. Vedi [18B](#fase-18b) per le prove fisiche. |
 | 60 | `build_rename_advisor` | `manufacturer`, `include_external`, `output_dir` | Letture generali e scelta di un gruppo o dispositivo dal pannello | 200 | Proposta | 14E, anteprima con 43. In 14G e 14H una sola rinomina per 42. Nome occupato respinto con 409. |
 
 ## Rilievi

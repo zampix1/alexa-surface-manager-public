@@ -93,8 +93,9 @@ records the six fixes and how to reproduce them.
 - ASM-018. Power-only changes, including in detailed legacy diffs, produce
   no structural drift. Replacing a child at constant count still raises it.
 - ASM-019/020. The light controller returned HTTP 400 with a specific
-  message for missing policy and for a non-Matter entity. Positive hardware
-  checks remain open. Form requirements agree with registered schemas.
+  message for missing policy and for a non-Matter entity. Phase 18B later
+  covered successful previews and commands on registered Matter bulbs.
+  Form requirements agree with registered schemas.
 - ASM-021. The cleanup planner rejected the audit and accepted its derived
   plan. An empty plan with a valid structure has a separate local test.
 
@@ -298,13 +299,42 @@ cases, with 1,002 passing and eight skipped. The published tag still has
 the original layout. To exercise the new layout through GitHub, use a new
 release and leave the old tag intact.
 
+## Phase 18B · Matter lights with switched power
+
+The [hardware matrix](MATRICE_SERVIZI_14A_IT.md#fase-18b) covers two
+existing verified-mode template bindings on a separate Core 2026.12.1
+installation. Each template called the ASM service for a dedicated relay
+and Matter bulb. The original controller on disk predated the clean
+repository version. One of 26 initial requests returned HTTP 500 after
+switching from white to saturated blue. A separate node read confirmed
+the requested saturation without another command.
+
+The controller now allows one additional RGB/HS sample inside the
+existing settlement window. It retains pending readiness per physical
+pair across failed, cancelled and superseded startups, and rejects
+invalid or excessively rounded minimum brightness feedback.
+
+After updating just the controller and restarting Core, both service
+previews succeeded and both white-to-blue transitions matched fresh node
+reads. One cold start still reported the previous brightness. Two further
+cold starts succeeded with independent reads. The failed request lacked
+that independent sample, so the cause remains unconfirmed. When a level
+is requested after power restoration, the follow-up change checks both
+OnOff and CurrentLevel before writing and allows a second level sample
+if feedback disagrees. A persistent mismatch still fails.
+
+Tests use synthetic states, including interrupted requests and persistent
+mismatches. The two suites cover 956 integration and 65 repository cases,
+with 1,013 passing and eight skipped. No public release was changed.
+
 ## Further verification
 
 1. If a suitable test account becomes available, repeat the full workflow
    with more than 250 real rows in one list. Further live writes require dedicated targets and
    authorization. Keep expired tickets and changed cloud IDs in simulation.
-2. Verify the generated light templates with site-specific scripts or compatible
-   Matter hardware. Verify recovery from power loss and state readback.
+2. Verify a fresh installation from generated templates, the separate
+   script-backed mode and other Matter models. The existing physical
+   bindings do not test wizard installation or voice interpretation.
 3. Recheck ambiguous area plans, roomless and retired endpoints, Echo context,
    controller capabilities, helper prerequisites and private discovery failures.
    Label unsupported features explicitly. Never infer adoption from an accepted

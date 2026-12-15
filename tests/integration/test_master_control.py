@@ -55,6 +55,17 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
     async def control(self, controller, port, operation="turn_on", payload=None):
         return await controller.control(MASTER, POWER, BULB, operation, payload or {}, port)
 
+    def feedback_controller(self):
+        # Keep the second read deterministic even on low resolution event loops.
+        elapsed = 0.0
+
+        async def sleep(delay):
+            nonlocal elapsed
+            elapsed += delay
+            await asyncio.sleep(0)
+
+        return self.controller(clock=lambda: elapsed, sleep=sleep, state_timeout=2, read_timeout=1)
+
     async def test_cached_available_does_not_bypass_fresh_read_and_only_reads_retry(self):
         port = Port()
         port.read_results = [RuntimeError("Channel is closed"), {"fresh": True}]
@@ -62,6 +73,87 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["readiness_verified"])
         self.assertEqual(len(port.reads), 2)
         self.assertEqual([call[:2] for call in port.calls], [("switch", "turn_on"), ("light", "turn_on")])
+
+    async def test_new_on_inherits_unfinished_startup_despite_cached_on(self):
+        controller, port = self.controller(read_timeout=1, readiness_timeout=1), Port()
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def read(entity, kind):
+            port.reads.append((entity, kind))
+            if len(port.reads) == 1:
+                started.set()
+                await release.wait()
+                raise RuntimeError("Channel is closed")
+            return {"fresh": True}
+
+        port.read = read
+        first = asyncio.create_task(self.control(controller, port))
+        await asyncio.wait_for(started.wait(), 1)
+        second = asyncio.create_task(self.control(controller, port))
+        await asyncio.sleep(0)
+        release.set()
+        old, latest = await asyncio.gather(first, second)
+        self.assertEqual(old["status"], "superseded")
+        self.assertTrue(latest["readiness_verified"])
+        self.assertEqual(port.reads, [(BULB, "ready")] * 2)
+        self.assertEqual([call[:2] for call in port.calls], [("switch", "turn_on"), ("light", "turn_on")])
+
+    async def test_cancelled_relay_activation_requires_read_before_next_command(self):
+        controller, port = self.controller(), Port()
+        activated = asyncio.Event()
+        call = port.call
+
+        async def pause_after_relay(domain, service, data):
+            await call(domain, service, data)
+            if domain == "switch":
+                activated.set()
+                await asyncio.Event().wait()
+
+        port.call = pause_after_relay
+        first = asyncio.create_task(self.control(controller, port))
+        await asyncio.wait_for(activated.wait(), 1)
+        first.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        self.assertEqual(port.states[POWER]["state"], "on")
+        self.assertFalse(port.reads)
+        result = await self.control(controller, port)
+        self.assertTrue(result["readiness_verified"])
+        self.assertEqual(port.reads, [(BULB, "ready")])
+        self.assertEqual([call[:2] for call in port.calls], [("switch", "turn_on"), ("light", "turn_on")])
+
+    async def test_readiness_timeout_keeps_blocking_until_pair_recovers(self):
+        controller, port = self.controller(), Port()
+        read = port.read
+
+        async def disconnected(entity, kind):
+            raise RuntimeError("Channel is closed")
+
+        port.read = disconnected
+        for _ in range(2):
+            with self.assertRaises(MasterControlError) as caught:
+                await self.control(controller, port)
+            self.assertEqual(caught.exception.code, "readiness_timeout")
+        self.assertEqual(port.calls, [("switch", "turn_on", {"entity_id": POWER})])
+        port.read = read
+        self.assertTrue((await self.control(controller, port))["readiness_verified"])
+        self.assertFalse((await self.control(controller, port))["readiness_verified"])
+        self.assertEqual(port.reads, [(BULB, "ready")])
+
+    async def test_fast_power_return_rechecks_only_the_switched_pair(self):
+        controller, port = self.controller(), Port("on")
+        await self.control(controller, port, "turn_off")
+        port.states[POWER]["state"] = "on"  # Physical switch restored power, bulb state still cached.
+        other_power, other_bulb = "switch.other_relay", "light.other_bulb"
+        port.states[other_power] = {"state": "on"}
+        port.states[other_bulb] = {"state": "on"}
+        await controller.control("light.other_master", other_power, other_bulb, "turn_on", {}, port)
+        self.assertFalse(port.reads)
+        self.assertTrue((await self.control(controller, port))["readiness_verified"])
+        self.assertEqual(port.reads, [(BULB, "ready")])
+        self.assertEqual([call[:2] for call in port.calls],
+                         [("light", "turn_off"), ("switch", "turn_off"),
+                          ("light", "turn_on"), ("light", "turn_on")])
 
     async def test_relay_on_without_feedback_stops_before_read_or_bulb_command(self):
         port = Port()
@@ -172,16 +264,52 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(port.reads, [(BULB, "color")])
         self.assertEqual(len(port.calls), 1)
 
+    async def test_white_to_color_rereads_stale_saturation_without_rewriting(self):
+        for request in ({"rgb_color": [0, 0, 255]}, {"hs_color": [240, 100]}):
+            with self.subTest(request=request):
+                port = Port("on")
+                attrs = port.states[BULB]["attributes"]
+                attrs.update(color_mode="color_temp", brightness=84, color_temp_kelvin=4000)
+
+                def publish(kind):
+                    self.assertEqual(kind, "color")
+                    attrs.update(color_mode="hs", hs_color=[239.5, 35 if len(port.reads) == 1 else 100])
+
+                port.after_read = publish
+                data = {**request, "brightness": 84}
+                result = await self.control(self.feedback_controller(), port, payload=data)
+                self.assertEqual(result["status"], "on")
+                self.assertEqual(port.reads, [(BULB, "color")] * 2)
+                self.assertEqual(port.calls, [("light", "turn_on", {"entity_id": BULB, **data})])
+
+    async def test_color_retry_aborts_when_power_is_lost(self):
+        port = Port("on")
+        port.after_read = lambda _: port.states[POWER].update(state="off")
+        with self.assertRaises(MasterControlError) as caught:
+            await self.control(self.feedback_controller(), port, payload={"hs_color": [240, 100]})
+        self.assertEqual(caught.exception.code, "power_on_verification_failed")
+        self.assertEqual(port.reads, [(BULB, "color")])
+        self.assertEqual(len(port.calls), 1)
+
+    async def test_second_color_read_failure_cannot_confirm_mixed_feedback(self):
+        port = Port("on")
+        port.read_results = [{"fresh": True}, TimeoutError()]
+        with self.assertRaises(MasterControlError) as caught:
+            await self.control(self.feedback_controller(), port, payload={"hs_color": [0, 100]})
+        self.assertEqual(caught.exception.code, "refresh_failed")
+        self.assertEqual(port.reads, [(BULB, "color")] * 2)
+        self.assertEqual(len(port.calls), 1)
+
     async def test_failed_or_fake_refresh_never_claims_verified_color(self):
         for response in ({}, RuntimeError("read failed"), {"fresh": True}):
             with self.subTest(response=response):
                 port = Port("on")
                 port.read_results = [response]
                 with self.assertRaises(MasterControlError) as caught:
-                    await self.control(self.controller(), port, payload={"hs_color": [0, 100]})
+                    await self.control(self.feedback_controller(), port, payload={"hs_color": [0, 100]})
                 self.assertIn(caught.exception.code, {"refresh_failed", "color_verification_failed"})
                 self.assertEqual(len(port.calls), 1)
-                self.assertEqual(len(port.reads), 1)
+                self.assertEqual(len(port.reads), 2 if response == {"fresh": True} else 1)
 
     async def test_action_error_is_not_retried(self):
         port = Port("on")
@@ -279,6 +407,33 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(port.states[POWER]["state"], "off")
         self.assertEqual(len(port.calls), 2)
 
+    async def test_cold_level_waits_for_cluster_and_rechecks_stale_startup_brightness(self):
+        port = Port()
+        port.read_results = [TimeoutError(), {"fresh": True}]
+        controls_seen = []
+
+        def publish(kind):
+            controls_seen.append(len(port.calls))
+            port.states[BULB]["attributes"]["brightness"] = 40 if len(port.reads) == 4 else 97
+
+        port.after_read = publish
+        result = await self.control(self.feedback_controller(), port, payload={"brightness": 40})
+        self.assertEqual(result["status"], "on")
+        self.assertTrue(result["readiness_verified"])
+        self.assertEqual(port.reads, [(BULB, "level")] * 4)
+        self.assertEqual(controls_seen, [1, 2, 2])
+        self.assertEqual(port.calls, [("switch", "turn_on", {"entity_id": POWER}),
+                                      ("light", "turn_on", {"entity_id": BULB, "brightness": 40})])
+
+    async def test_cold_level_persistent_mismatch_remains_a_failure(self):
+        port = Port()
+        port.states[BULB]["attributes"]["brightness"] = 97
+        with self.assertRaises(MasterControlError) as caught:
+            await self.control(self.feedback_controller(), port, payload={"brightness": 40})
+        self.assertEqual(caught.exception.code, "level_verification_failed")
+        self.assertEqual(port.reads, [(BULB, "level")] * 3)
+        self.assertEqual(len(port.calls), 2)
+
     async def test_level_refresh_updates_feedback_without_repeating_brightness(self):
         port = Port("on")
         port.after_read = lambda kind: port.states[BULB]["attributes"].update(brightness=128)
@@ -286,6 +441,17 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["refreshed"])
         self.assertEqual(port.reads, [(BULB, "level")])
         self.assertEqual(len(port.calls), 1)
+
+    async def test_low_brightness_mismatch_triggers_read_not_second_write(self):
+        for requested, reported in ((1, -1), (1, 0), (1, 4), (3, 6), (255, 256)):
+            with self.subTest(requested=requested, reported=reported):
+                port = Port("on")
+                port.states[BULB]["attributes"]["brightness"] = reported
+                with self.assertRaises(MasterControlError) as caught:
+                    await self.control(self.controller(), port, payload={"brightness": requested})
+                self.assertEqual(caught.exception.code, "level_verification_failed")
+                self.assertEqual(port.reads, [(BULB, "level")])
+                self.assertEqual(len(port.calls), 1)
 
     async def test_commanded_on_accepts_delayed_ha_state_without_resending(self):
         port = Port("on")
@@ -346,10 +512,16 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(caught.exception.code, code)
                 self.assertAlmostEqual(elapsed, .12)
                 self.assertTrue(all(0 <= delay <= .05 for delay in delays))
-                self.assertEqual(port.reads, [(BULB, kind)])
+                self.assertEqual(port.reads, [(BULB, kind)] * (2 if kind == "color" else 1))
                 self.assertEqual(len(port.calls), 1)
 
     async def test_off_supersedes_operation_waiting_for_ha_state_publication(self):
+        await self.check_supersession({"brightness": 77}, "level")
+
+    async def test_off_supersedes_color_before_second_read(self):
+        await self.check_supersession({"hs_color": [240, 100]}, "color")
+
+    async def check_supersession(self, payload, kind):
         port = Port("on")
         waiting, release = asyncio.Event(), asyncio.Event()
         async def sleep(delay):
@@ -359,14 +531,14 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
             else:
                 await asyncio.sleep(0)
         controller = self.controller(state_timeout=.15, sleep=sleep)
-        first = asyncio.create_task(self.control(controller, port, payload={"brightness": 77}))
+        first = asyncio.create_task(self.control(controller, port, payload=payload))
         await asyncio.wait_for(waiting.wait(), 1)
         off = asyncio.create_task(self.control(controller, port, "turn_off"))
         await asyncio.sleep(0)
         release.set()
         outcomes = await asyncio.gather(first, off)
         self.assertEqual([item["status"] for item in outcomes], ["superseded", "off"])
-        self.assertEqual(port.reads, [(BULB, "level")])
+        self.assertEqual(port.reads, [(BULB, kind)])
         self.assertEqual([call[:2] for call in port.calls],
                          [("light", "turn_on"), ("light", "turn_off"), ("switch", "turn_off")])
         self.assertEqual(port.states[POWER]["state"], "off")
@@ -404,7 +576,10 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
         for payload, attrs in (({"rgb_color": [0, 0, 255]}, {"color_mode": "hs", "hs_color": [239.5, 100]}),
                                ({"hs_color": [359, 100]}, {"color_mode": "hs", "hs_color": [1, 99]}),
                                ({"color_temp_kelvin": 5500}, {"color_mode": "color_temp", "color_temp_kelvin": 5524}),
-                               ({"brightness": 128}, {"brightness": 130})):
+                               ({"brightness": 1}, {"brightness": 1}),
+                               ({"brightness": 1}, {"brightness": 2}),
+                               ({"brightness": 128}, {"brightness": 131}),
+                               ({"brightness": 255}, {"brightness": 254})):
             with self.subTest(payload=payload):
                 port = Port("on")
                 port.states[BULB]["attributes"] = attrs
