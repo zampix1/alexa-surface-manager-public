@@ -4,10 +4,10 @@
   "codeowners": ["@zampix1"],
   "config_flow": true,
   "dependencies": ["alexa_media", "frontend", "http"],
-  "documentation": "https://github.com/zampix1/alexa-surface-manager",
+  "documentation": "https://github.com/zampix1/alexa-surface-manager-public",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/zampix1/alexa-surface-manager/issues",
+  "issue_tracker": "https://github.com/zampix1/alexa-surface-manager-public/issues",
   "requirements": [],
   "version": "0.1.0-beta.1"
 }

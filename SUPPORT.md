@@ -1,6 +1,6 @@
 # Support
 
-This is an unreleased beta candidate. Support is best-effort, with no
+This is a public beta. Support is best-effort, with no
 guaranteed response time.
 
 ## Test scope

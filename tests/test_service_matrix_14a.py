@@ -65,6 +65,7 @@ class ServiceMatrix14ATest(unittest.TestCase):
         self.assertEqual(rows[39], "Piano")
         self.assertEqual(rows[40], "Anteprima")
         self.assertEqual(rows[60], "Proposta")
+        self.assertIn("## Beta 1", matrix)
         self.assertIn("## Fase 14H", matrix)
         self.assertIn("## Fase 14G", matrix)
         self.assertIn("## Fase 14F", matrix)

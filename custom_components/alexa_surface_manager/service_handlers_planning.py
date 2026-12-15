@@ -34,6 +34,7 @@ from .const import (
     SERVICE_RENAME_GROUP,
 )
 from .report_helpers import _read_json_path
+from .service_handlers_rooms import conflicting_room_repairs
 from .yaml_plans import yaml_action_blocked
 
 
@@ -90,6 +91,7 @@ async def build_autofix_plan(hass: HomeAssistant, ctx: PlanningHandlerContext, c
     manual_review_actions: list[dict[str, Any]] = []
     blocked_actions: list[dict[str, Any]] = []
     findings = repair_plan.get("findings") if isinstance(repair_plan.get("findings"), dict) else {}
+    conflicts = conflicting_room_repairs(findings, set(findings))
     for section, rows in findings.items():
         if not isinstance(rows, list):
             continue
@@ -107,7 +109,14 @@ async def build_autofix_plan(hass: HomeAssistant, ctx: PlanningHandlerContext, c
                     "data": action.get("data") or {},
                     "source_endpoint": row.get("endpoint"),
                 }
-                if service in {
+                if section in {"room_membership", "ha_area_suggestions"} and row.get("entity_id") in conflicts:
+                    # Autofix cannot select one direction, even with manual actions enabled.
+                    reason = "conflicting_repair_directions"
+                    blocked_actions.append({
+                        **ctx.annotate_action(entry), "blocked_reason": reason,
+                        "risk_level": "blocked", "risk_reasons": [reason],
+                    })
+                elif service in {
                     SERVICE_RENAME_ENDPOINT,
                     SERVICE_ADD_ENDPOINT_TO_GROUP,
                     SERVICE_REMOVE_ENDPOINT_FROM_GROUP,

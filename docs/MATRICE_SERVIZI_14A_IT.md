@@ -1,8 +1,10 @@
-# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–14H
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–16
 
 **15 dicembre 2026 · Candidato `0.1.0-beta.1` · Matrice cumulativa.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
-autenticata. Tutti i 51 file installati corrispondevano al pacchetto controllato.
+autenticata. L’ultima verifica ha confrontato i 53 file del pacchetto,
+comprese le due icone. I cicli precedenti usavano 51 file.
+Le [fasi 14I–16](#beta-1) coprono luci composte, aree, voce e installazione.
 La [fase 14H](#fase-14h) verifica gli inventari estesi, la ricerca e gli omonimi.
 La [fase 14G](#fase-14g) verifica i comandi diretti dal modulo dispositivo.
 La [fase 14F](#fase-14f) completa la verifica delle quattro azioni di coda su Alexa.
@@ -34,6 +36,45 @@ almeno una proposta. In 20 `actions` è invece un filtro facoltativo.
 Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
 non replica i dispositivi della casa. Non usare un suo piano per ripulire
 un account condiviso.
+
+## Beta 1
+
+**14I · Luci composte.** Il servizio 27 ha prodotto tre frammenti YAML e
+sei avvisi per le azioni degli script mancanti. La modalità Matter ha bloccato
+il piano con una luce non registrata. Un processo separato dello stesso Core
+ha caricato entrambi i template con gestori simulati. Per ciascun template
+abbiamo verificato accensione, luminosità, rosso con luminosità, tonalità e
+saturazione, bianco a 3500 K con luminosità, blu e spegnimento. Il template
+Matter ha letto gli estremi della lampadina simulata con un arrotondamento
+di 3 K sul limite inferiore.
+
+Il test integrato del servizio 59 usa il controller reale con un client Matter
+simulato. Parte da una lampadina irraggiungibile e senza alimentazione,
+controlla RGB e luminosità, torna al bianco e verifica lo spegnimento.
+Le regressioni coprono relè fermo, letture incoerenti e spegnimento parziale.
+L’HTTP 400 riportato in tabella documenta il rifiuto osservato in laboratorio
+senza un nodo Matter. Rimane da verificare un ciclo fisico di alimentazione.
+
+**14L · Stanze e voce.** Le prove sintetiche coprono nomi ambigui, aree
+ereditate, appartenenze duplicate, entità riapparse, dispositivi esterni,
+membri non identificati e tapparelle prive di un controller compatibile.
+In 38 l’anteprima salta le correzioni di direzione opposta per la stessa
+entità. L’esecuzione le rifiuta prima della prima scrittura. In 39 restano
+bloccate. Seleziona una direzione in 38 e rigenera il piano 37 dopo
+l’aggiornamento. In caso di timeout o di destinazione non confermata la
+stanza originale rimane assegnata. Il contesto dell’Echo e l’interpretazione
+vocale effettiva restano da verificare sull’impianto.
+
+**15–16 · Pannello e installazione.** In un Core temporaneo con configurazione
+vuota abbiamo creato la voce ASM, verificato il rifiuto del duplicato,
+scaricato, ricaricato e rimosso la voce. Il Core di laboratorio aggiornato
+ha caricato ASM e AMP con 60 servizi, 252 campi e 19 entità diagnostiche.
+Ripetute le [prove di lettura estesa](#fase-14h) con 604 dispositivi
+sintetici. Sul catalogo autenticato, 22 passaggi riusciti e 13 facoltativi
+indisponibili su 35. Nessun errore. Verificati anche i report 27, 37, 39,
+49, 52 e 53. Ripristinate opzioni e cartella dei report. Nessuna nuova
+scrittura sul catalogo Alexa in questa fase. La tabella conserva gli esiti
+storici delle scritture e delle prove non ripetute.
 
 ## Fase 14H
 
@@ -280,7 +321,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 |---|---|---|---|---|---|---|
 | 17 | `build_voice_ready_report` | `output_dir` | Report della cartella isolata | 200 | Analisi | `critical` per entità non presenti nella seconda istanza. Nessuna fonte mancante nella sintesi. |
 | 18 | `build_attention_report` | `output_dir` | Sintesi 17 e fonti disponibili | 200 | Analisi | Stessi totali e gravità di 17, con azioni rapide. Nessuna correzione eseguita. |
-| 19 | `run_voice_ready_check` | `output_dir` | Due esecuzioni consecutive in una cartella separata | 200 | Parziale | Prima 21 OK e confronto saltato. Poi 22 OK. Entrambe con 13 passaggi facoltativi indisponibili su 35 e zero errori. |
+| 19 | `run_voice_ready_check` | `output_dir` | Controllo completo senza YAML facoltativo | 200 | Parziale | Beta 1, 22 passaggi riusciti e 13 facoltativi indisponibili su 35. Nessun errore. Verificata la revisione del report del pannello. |
 | 20 | `apply_alexa_yaml_plan` | `report_path`, `expected_source_hash`, `yaml_path`, `actions`, `max_actions`, `execute`, `confirm`, `output_dir` | Piano 13, impronta, file YAML e limite di un'azione | 200 | Scrittura e recupero | Aggiunta una sola esclusione, poi ripristino da copia. Impronta errata respinta con 400. Vedi ASM-017 e ASM-023. |
 | 21 | `list_rooms` | `output_dir` | Inventario Alexa | 200 | Lettura | Elenco dei gruppi con verifica dei nomi duplicati e dei gruppi vuoti. |
 | 22 | `build_room_membership_editor` | `output_dir` | Selezione del dispositivo e ricerca della stanza | 200 | Proposta | 14G e 14H, aggiunta, spostamento e rimozione. In 14H HTTP 409 per identità della stanza incoerente o appartenenza assente. |
@@ -293,7 +334,7 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | 24 | `validate_semantic_policy` | `semantic_policy_path`, `output_dir` | File semantico sintetico | 200 | Validazione | Un dispositivo valido, zero errori e avvisi. |
 | 25 | `build_semantic_device_model` | `yaml_path`, `scripts_path`, `semantic_policy_path`, `package_paths`, `output_dir` | YAML, script, pacchetto e modello semantico di prova | 200 | Analisi | Un dispositivo da rivedere, due proposte, nessun errore di lettura. |
 | 26 | `build_master_feature_wizard` | `report_path`, `output_dir` | Modello 25 | 200 | Analisi | Una scheda da rivedere e due azioni successive. |
-| 27 | `build_master_feature_create_plan` | `name`, `master_entity`, `power_entity`, `feature_entity`, `area`, `supported_features`, `verified_matter`, `display_category`, `package_path`, `yaml_path`, `semantic_policy_path`, `output_dir` | Nuovo master, relè e luce virtuali | 200 | Anteprima file | Tre frammenti e un avviso in modalità script. Con Matter obbligatorio il piano è bloccato e non genera frammenti. |
+| 27 | `build_master_feature_create_plan` | `name`, `master_entity`, `power_entity`, `feature_entity`, `area`, `supported_features`, `verified_matter`, `display_category`, `package_path`, `yaml_path`, `semantic_policy_path`, `output_dir` | Piano per relè e luce virtuali, poi modalità Matter | 200 | Anteprima file | Beta 1, tre frammenti e avvisi per sei script mancanti. Nessun frammento in modalità Matter senza registrazione. Provati i template sul motore HA con gestori simulati. |
 
 ## Compatibilità
 
@@ -313,9 +354,9 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 | 34 | `audit_alexa_to_ha` | `domains`, `manufacturer`, `include_external`, `ignore_path`, `output_dir` | AMP e registri della seconda istanza | 200 | Analisi | Distingue entità HA assenti e dispositivi esterni ammessi. L'assenza locale non prova che un dispositivo sia dismesso. |
 | 35 | `build_room_sync_plan` | `domains`, `manufacturer`, `include_external`, `include_empty_groups`, `ignore_path`, `output_dir` | Stanze Alexa e aree HA | 200 | Piano | Restituisce proposte da rivedere. Nessuna modifica automatica. |
 | 36 | `build_room_assignment_editor` | `domains`, `manufacturer`, `include_external`, `ignore_path`, `output_dir` | Stanze Alexa e registri HA | 200 | Analisi | Separa le entità mancanti dai dispositivi senza stanza. |
-| 37 | `build_repair_plan` | `physical_changes`, `domains`, `manufacturer`, `include_snapshot`, `output_dir` | Inventario senza snapshot e piani distinti per HA e Alexa | 200 | Piano | Piano ordinario e piano HA per una sola area (ASM-025). In 14D e 14F–14H una sola azione `create_alexa_group` per piano. |
-| 38 | `apply_repair_plan` | `expected_source_hash`, `plan_path`, `report_path`, `sections`, `max_actions`, `allow_delete`, `execute`, `confirm`, `output_dir` | Piano dedicato 37, sezione `physical_changes` e impronta | 200 | Scrittura HA e Alexa | Piano e area HA, ripetizione senza modifiche e impronta errata respinta con 400. Un gruppo vuoto in 14D e due per ciclo in 14F–14H, verificati dopo ogni scrittura. |
-| 39 | `build_autofix_plan` | `plan_path`, `report_path`, `include_delete_groups`, `output_dir` | Piano 37 e proposte manuali | 200 | Piano | Rinomine di gruppo da riesaminare in 14E (ASM-026). In 14F cinque piani per sei azioni di coda, con eliminazioni bloccate. |
+| 37 | `build_repair_plan` | `physical_changes`, `domains`, `manufacturer`, `include_snapshot`, `output_dir` | Piano senza snapshot e direzioni alternative per HA e Alexa | 200 | Piano | Beta 1, report riletto e validato. Le simulazioni escludono aree ambigue ed entità ancora attive dalle correzioni improprie. In 14D e 14F–14H una creazione per piano. |
+| 38 | `apply_repair_plan` | `expected_source_hash`, `plan_path`, `report_path`, `sections`, `max_actions`, `allow_delete`, `execute`, `confirm`, `output_dir` | Piano 37, sezioni esplicite e impronta | 200 | Scrittura HA e Alexa | Area HA e gruppi di prova nelle fasi precedenti. In 14L verifiche simulate delle direzioni opposte, delle identità cambiate e della destinazione prima della rimozione. |
+| 39 | `build_autofix_plan` | `plan_path`, `report_path`, `include_delete_groups`, `output_dir` | Piano 37 e proposte manuali | 200 | Piano | In 14F cinque piani per sei azioni di coda. Nella beta verificato il report e in simulazione il blocco delle correzioni opposte anche con revisione manuale. |
 | 40 | `apply_autofix_plan` | `plan_path`, `report_path`, `include_manual_review`, `allow_delete_groups`, `max_actions`, `execute`, `confirm`, `output_dir` | Due piani 39, limite di un'azione | 200 | Anteprima | Zero azioni sul piano bloccato, una rinomina simulata sul sintetico. Zero applicazioni. |
 | 41 | `rollback_apply_report` | `plan_path`, `report_path`, `sections`, `max_actions`, `execute`, `output_dir` | Anteprima di rinomina e report di esecuzione dell’assegnazione 50 | 200 | Ripristino HA | Ripristinata l’area precedente tramite il report di 50. Tentativo ripetuto e fonte di sola anteprima ignorati. |
 
@@ -337,8 +378,8 @@ consultato in sola lettura. I permessi non sono stati usati per scrivere.
 
 | N. | Servizio | Campi del modulo HA | Prerequisito o prova | HTTP | Esito | Riscontro |
 |---|---|---|---|---|---|---|
-| 51 | `build_voice_surface_report` | `domains`, `include_external`, `output_dir` | Catalogo Alexa e stanze | 200 | Analisi | Report per stanza e sezione separata per i dispositivi senza stanza. |
-| 52 | `build_voice_command_report` | `commands`, `rooms`, `include_external`, `output_dir` | Comandi predefiniti e stanze | 200 | Simulazione | Distingue avvisi e comandi non applicabili. Nessuna richiesta vocale a un Echo. |
+| 51 | `build_voice_surface_report` | `domains`, `include_external`, `output_dir` | Catalogo Alexa e stanze | 200 | Analisi | Report per stanza e sezione separata per i dispositivi senza stanza. In 14L verifiche sintetiche su identità esterne e gruppi omonimi. |
+| 52 | `build_voice_command_report` | `commands`, `rooms`, `include_external`, `output_dir` | Comandi predefiniti e stanze | 200 | Simulazione | Beta 1, verificato il report. Compatibilità indicativa dei controller e segnalazione dei membri non identificati. Nessun comando vocale o fisico. |
 | 53 | `build_homeless_triage` | `include_external`, `ignore_path`, `output_dir` | Dispositivi senza stanza, inclusi quelli esterni | 200 | Analisi | Propone regole di esclusione distinte dalle modifiche ai gruppi. |
 | 54 | `validate_policy` | `ignore_path`, `output_dir` | File di esclusioni sintetico con lista vuota | 200 | Validazione | Nessun errore, valore sconosciuto o obsoleto. |
 | 55 | `build_policy_editor` | `ignore_path`, `triage_report_path`, `include_suggestions`, `output_dir` | Report 53 e regole 54 | 200 | Analisi | Separa le proposte dalle regole già presenti. Nessun errore di lettura. |

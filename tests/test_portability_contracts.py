@@ -216,9 +216,9 @@ class RepositoryShapeContracts(unittest.TestCase):
         # these digests. A reviewed document must never change silently.
         reviewed = {
             "docs/pdf/Manuale_Utente_Alexa_Surface_Manager_IT.pdf":
-                "03b796e386341718bfa2c714f2bbd7c23d1c388723cdb56a5caa4bd7269d0387",
+                "f15ce538c430b9367389ca2372a09bdb7ff993bd4a971e887a08536d8a1439e2",
             "docs/pdf/Riferimento_Servizi_Alexa_Surface_Manager_IT.pdf":
-                "2ba2b67bafcbda5fd05c313f5076b1bea54f60bf95de2ce6f2fc32b26b8cf1d4",
+                "8ea1fac58749d301999adc5bbbe366cd20e3f2bf33cef197050d20b062df02a8",
         }
         paths = {_rel(p) for p in REPO_ROOT.rglob("*")
                  if p.is_file() and p.suffix.lower() == ".pdf"
@@ -231,18 +231,25 @@ class RepositoryShapeContracts(unittest.TestCase):
                            b"/javascript", b"/launch", b"/embeddedfile"):
                 self.assertFalse(marker in data.lower(), rel)
             links = re.findall(rb"/URI\s*\(([^)]+)\)", data)
-            self.assertEqual(len(links), 8 if "Riferimento_" in rel else 3)
+            self.assertEqual(len(links), 8 if "Riferimento_" in rel else 4)
             expected = {"docs/VERIFICA_PANNELLO_IT.md", "docs/MATRICE_COMANDI_IT.md"}
             if "Riferimento_" in rel:
                 expected.update({"docs/MANUALE_UTENTE_IT.md", "docs/INSTALLATION_CONTRACT.md", "MIGRATION.md"})
             else:
-                expected.add("docs/RIFERIMENTO_SERVIZI_IT.md")
+                expected.update({
+                    "docs/RIFERIMENTO_SERVIZI_IT.md",
+                    "docs/USO_QUOTIDIANO_IT.md#rinominare-o-spostare-un-dispositivo",
+                })
             self.assertEqual({url.decode("ascii").split("/blob/main/")[-1] for url in links}, expected)
             for link in links:
-                prefix = b"https://github.com/zampix1/alexa-surface-manager/blob/main/"
+                prefix = b"https://github.com/zampix1/alexa-surface-manager-public/blob/main/"
                 self.assertTrue(link.startswith(prefix))
-                target = (REPO_ROOT / link[len(prefix):].decode("ascii")).resolve()
+                path, _, fragment = link[len(prefix):].decode("ascii").partition("#")
+                target = (REPO_ROOT / path).resolve()
                 self.assertTrue(target.is_relative_to(REPO_ROOT) and target.is_file())
+                if fragment:
+                    heading = "## Rinominare o spostare un dispositivo"
+                    self.assertIn(heading, target.read_text(encoding="utf-8").splitlines())
 
     def test_generic_privacy_rules_detect_synthetic_inputs(self) -> None:
         samples = [

@@ -20,7 +20,13 @@ from typing import Any, Callable
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
-from .client import public_endpoint, public_group, public_member
+from .client import normalize_group_name, public_endpoint, public_group, public_member
+from .service_handlers_rooms import (
+    areas_by_room_name,
+    groups_by_room_name,
+    ha_area_assignment_snapshot,
+    ha_area_assignment_target,
+)
 from .const import (
     DEFAULT_ROOM_SYNC_DOMAINS,
     DOMAIN,
@@ -86,7 +92,6 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
     _entity_domain = ctx.entity_domain
     _ha_entity_area_detail = ctx.ha_entity_area_detail
     _registry_item = ctx.registry_item
-    _registry_value = ctx.registry_value
     _registry_values = ctx.registry_values
     _public_area = ctx.public_area
     client = _client(hass)
@@ -104,23 +109,11 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
     manufacturer = str(call.data.get("manufacturer") or "")
     include_snapshot = bool(call.data.get("include_snapshot", True))
 
-    groups_by_casefold: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    group_by_id: dict[str, dict[str, Any]] = {}
-    group_names: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for group in inventory["groups"]:
-        group_name = str(group.get("name") or "")
-        groups_by_casefold[group_name.casefold()].append(group)
-        group_names[group_name.casefold()].append(group)
-        if group.get("group_id"):
-            group_by_id[str(group["group_id"])] = group
+    group_names = groups_by_room_name(inventory["groups"])
+    group_by_id = {str(group["group_id"]): group for group in inventory["groups"] if group.get("group_id")}
 
     areas = _registry_values(area_registry, "areas", "async_list_areas")
-    area_by_alexa_name = {
-        str(_alexa_room_name_for_area(hass, str(_registry_value(area, "name")))).casefold(): area
-        for area in areas
-        if _registry_value(area, "name")
-    }
-    ha_area_names_casefold = set(area_by_alexa_name)
+    room_areas = areas_by_room_name(areas, lambda name: _alexa_room_name_for_area(hass, name))
 
     group_ids_by_endpoint: dict[str, set[str]] = defaultdict(set)
     for member in inventory["members"]:
@@ -159,6 +152,9 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
         public = public_endpoint(endpoint)
         entity = _registry_item(entity_registry, "async_get", "entities", str(entity_id) if entity_id else None)
         if not entity_id or entity is None:
+            # State-only entities can be active without an entity registry entry.
+            if entity_id and hass.states.get(str(entity_id)) is not None:
+                continue
             findings["orphan_home_assistant_endpoints"].append(
                 {
                     "endpoint": public,
@@ -206,7 +202,7 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
         )
         if area_name:
             desired_room_name = _alexa_room_name_for_area(hass, str(area_name))
-            desired_groups = groups_by_casefold.get(str(desired_room_name).casefold(), [])
+            desired_groups = group_names.get(normalize_group_name(str(desired_room_name)), [])
             if not desired_groups:
                 findings["missing_alexa_groups"].append(
                     {
@@ -228,7 +224,7 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
                         ],
                     }
                 )
-            elif len(desired_groups) > 1:
+            elif len(desired_groups) > 1 or not desired_groups[0].get("group_id"):
                 findings["room_membership"].append(
                     {
                         "endpoint": public,
@@ -237,7 +233,8 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
                         "ha_area": area_name,
                         "desired_alexa_group": desired_room_name,
                         "current_groups": current_group_names,
-                        "reason": "duplicate_alexa_groups_match_ha_area",
+                        "reason": ("duplicate_alexa_groups_match_ha_area" if len(desired_groups) > 1
+                                   else "missing_matching_alexa_group_id"),
                         "matching_groups": [public_group(group) for group in desired_groups],
                         "suggested_actions": [],
                     }
@@ -250,7 +247,8 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
                     group
                     for group in current_groups
                     if str(group.get("group_id") or "") != desired_group_id
-                    and str(group.get("name") or "").casefold() in ha_area_names_casefold
+                    and normalize_group_name(str(group.get("name") or "")) in room_areas
+                    and len(group_names.get(normalize_group_name(str(group.get("name") or "")), [])) == 1
                 ]
                 if not has_desired or wrong_groups:
                     actions: list[dict[str, Any]] = []
@@ -293,38 +291,25 @@ async def build_repair_plan(hass: HomeAssistant, ctx: RepairHandlerContext, call
                         }
                     )
 
-        matching_areas = [
-            area_by_alexa_name[str(group.get("name") or "").casefold()]
-            for group in current_groups
-            if str(group.get("name") or "").casefold() in area_by_alexa_name
-        ]
-        if not area_name and len(matching_areas) == 1:
-            area = matching_areas[0]
+        matching_areas = list({
+            area_id: area
+            for name in current_group_names
+            for area_id, area in room_areas.get(normalize_group_name(name), {}).items()
+        }.values())
+        # Device-wide writes require the sibling checks in suggest_ha_areas_from_alexa.
+        snapshot = ha_area_assignment_snapshot(entity_registry, device_registry, str(entity_id))
+        if (len(matching_areas) == 1 and _area_id(matching_areas[0]) != area_id and (not area_id or area_name)
+                and ha_area_assignment_target(snapshot) == "entity"):
             findings["ha_area_suggestions"].append(
                 {
                     "endpoint": public,
                     "entity_id": entity_id,
-                    "current_ha_area": None,
+                    "current_ha_area": {"area_id": area_id, "name": area_name} if area_id else None,
+                    "area_preconditions": snapshot,
                     "alexa_groups": current_group_names,
-                    "suggested_area": _public_area(area),
-                    "reason": "ha_entity_has_no_area",
-                    "suggested_actions": [
-                        {
-                            "service": "config/entity_registry/update",
-                            "data": {"entity_id": entity_id, "area_id": _area_id(area)},
-                        }
-                    ],
-                }
-            )
-        elif area_id and len(matching_areas) == 1 and _area_id(matching_areas[0]) != area_id:
-            findings["ha_area_suggestions"].append(
-                {
-                    "endpoint": public,
-                    "entity_id": entity_id,
-                    "current_ha_area": {"area_id": area_id, "name": area_name},
-                    "alexa_groups": current_group_names,
+                    "group_ids_masked": sorted(str(group.get("group_id_masked") or "") for group in current_groups),
                     "suggested_area": _public_area(matching_areas[0]),
-                    "reason": "ha_area_differs_from_alexa_group",
+                    "reason": "ha_area_differs_from_alexa_group" if area_id else "ha_entity_has_no_area",
                     "suggested_actions": [
                         {
                             "service": "config/entity_registry/update",

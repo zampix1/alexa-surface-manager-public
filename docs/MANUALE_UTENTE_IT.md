@@ -50,9 +50,13 @@ Con **superficie Alexa** intendiamo tutto ciò che, dal punto di vista di Amazon
 - Installa **Alexa Media Player (AMP)**. Puoi configurare ASM anche senza una sessione valida. Per leggere l'inventario accedi prima ad Alexa tramite AMP.
 - Prima di modifiche o eliminazioni prepara un **backup completo e verificato** di HA. Conserva anche i file di configurazione e i report di esecuzione. Ripristinare il backup non annulla le operazioni su Amazon.
 
-### Installazione e opzioni
+### Installazione manuale e opzioni
 
-1. Copia la cartella `custom_components/alexa_surface_manager` in `<config>/custom_components/` e riavvia Home Assistant.
+Il percorso collaudato per la beta è l’installazione manuale dallo ZIP.
+L’installazione da un repository personalizzato in HACS è sperimentale
+e resta da verificare. Prima di iniziare salva un backup di HA.
+
+1. Estrai lo ZIP della beta. Copia la cartella `custom_components/alexa_surface_manager` in `<config>/custom_components/`. Verifica che il file `manifest.json` sia direttamente in `<config>/custom_components/alexa_surface_manager/` e riavvia Home Assistant.
 2. Apri **Impostazioni → Dispositivi e servizi → Aggiungi integrazione** e scegli **Alexa Surface Manager**. Con un solo account AMP lascia vuoto `account`. La configurazione iniziale non contatta Alexa e non crea report.
 3. Quando salvi le opzioni, Home Assistant ricarica automaticamente ASM. Prima di applicare modifiche genera una nuova anteprima.
 
@@ -92,7 +96,7 @@ flowchart LR
     B --> C[Anteprima / dry-run]
     C --> D[Revisione del report]
     D --> E[Applica con conferma]
-    E --> F[Verifica della superficie toccata]
+    E --> F[Verifica il risultato]
     F --> G{Rollback disponibile?}
     G -- sì --> H[Ripristino azioni reversibili]
     G -- no --> I[Recupero manuale / .bak / ri-sincronizzazione]
@@ -149,8 +153,19 @@ caricamento si interrompe o l’inventario cambia durante la lettura.
 Se la coda è già occupata, rivedi prima le azioni presenti. Per uno
 spostamento tieni insieme le due righe. Esegui **Anteprima coda**, apri i
 controlli, digita `EXECUTE` entro cinque minuti e conferma la lista.
+Attendi **Verificato su Alexa**. Se l’esito è incerto premi **Torna ai dispositivi**
+e **Aggiorna elenco**. Se il dispositivo compare in entrambe le stanze,
+verifica la destinazione prima di rimuovere l’assegnazione precedente.
+
 La [procedura completa](USO_QUOTIDIANO_IT.md#rinominare-o-spostare-un-dispositivo)
-spiega come comportarsi se la rilettura di Alexa è incerta.
+riassume le quattro operazioni disponibili e le opzioni per annullare la proposta.
+
+### Rinominare un gruppo
+
+In **Risolvi** scegli **Rinomina un gruppo Alexa**. Premi **Aggiorna gruppi**,
+seleziona il gruppo e indica un nome libero. Premi **Prepara la rinomina**.
+Rivedi la proposta nella coda e segui i passaggi di conferma. Dopo la modifica
+verifica nome e membri nell’elenco delle stanze.
 
 ### Dal rilievo alla conferma
 
@@ -185,11 +200,12 @@ nei dati del servizio. Il campo di conferma della coda accetta solo `EXECUTE`.
    univoca fra i tre identificativi nella configurazione semantica.
 3. Lascia vuota la scelta delle funzioni per usare il rilevamento automatico.
    Per una lampadina CCT puoi scegliere luminosità e temperatura del bianco.
-   Verifica il supporto RGB prima di indicare anche colore.
+   Prima di aggiungere il colore verifica le modalità dichiarate in HA.
+   Se l’anteprima segnala una funzione incompatibile, correggi la selezione.
 4. Premi **Genera anteprima YAML**. Rivedi le capacità rilevate, gli
    avvisi e i tre frammenti per la luce, la relazione fra entità e
-   l'esposizione ad Alexa. Il wizard produce un piano locale. Installazione
-   del codice, configurazione degli script e prova fisica restano separate.
+   l'esposizione ad Alexa. Se mancano azioni degli script, configurale prima
+   dell’uso. Il piano locale richiede installazione manuale e prova fisica.
 
 ---
 
@@ -261,7 +277,7 @@ ASM è costruito attorno al principio **"anteprima prima, applica solo con confe
 
 Routine pratiche e finite. Tutte iniziano da operazioni di consultazione.
 
-- **Controllo quotidiano rapido.** In **Strumenti avanzati** cerca **Verifica la sessione Alexa**, poi **Prossime azioni consigliate**.
+- **Controllo quotidiano rapido.** In **Strumenti avanzati** cerca **Verifica la sessione Alexa**, poi **Prossime azioni consigliate**. Quest’ultimo riepilogo usa i report disponibili. Per rinnovarli scegli **Panoramica → Aggiorna analisi**.
 - **Verifica settimanale:** aggiorna inventario → audit Alexa↔HA → prontezza vocale. Leggi i rilievi; pianifica correzioni solo se necessario.
 - **Dopo aver aggiunto/rimosso un dispositivo Alexa:** aggiorna inventario → drift post-discovery → verifica che compaia/scompaia come atteso.
 - **Dopo aver cambiato stanze/gruppi Alexa:** aggiorna inventario → elenco stanze → audit Alexa↔HA.
@@ -472,7 +488,7 @@ le stanze. Per tornare indietro prepara lo spostamento inverso (§12).
 - **Dove andare:** Applica/Storico.
 - **Prima azione sicura:** apri il **report di applicazione** e leggi cosa è stato eseguito.
 - **Report/risultato atteso:** esito per singola azione.
-- **Eventuale correzione:** se le azioni sono reversibili, usa il rollback (§16); altrimenti recupero manuale.
+- **Eventuale correzione.** Per una modifica singola prepara l’azione inversa. Se hai eseguito un piano con azioni reversibili, controlla l’anteprima del ripristino (§16).
 - **Come verificare:** ri-esegui l'audit della superficie toccata.
 - **Ripristino/limite:** dipende dal tipo di azione (rinomina/appartenenza reversibili; eliminazioni no).
 - **Rischio:** alto.
@@ -519,7 +535,7 @@ Ogni workflow parte da operazioni di lettura, crea un report/anteprima, prevede 
 2. **Leggi:** aggiorna l'inventario (report `inventory_*.json`).
 3. **Confronta:** genera il drift post-discovery per vedere cosa è cambiato.
 4. **Verifica prontezza:** esegui la verifica di prontezza vocale.
-5. **⏸ Punto di revisione:** il dispositivo compare? ha una stanza? il nome è chiaro?
+5. **Punto di revisione.** Il dispositivo compare? Ha una stanza? Il nome è chiaro?
 6. **Solo se serve** e deliberatamente: correggi (stanza o nome) partendo sempre da un'anteprima.
 7. **Dopo l'applicazione:** ripeti audit/prontezza sulla parte toccata.
 8. **Limiti di rollback:** rinomina e appartenenza sono reversibili; una discovery Amazon no.
@@ -528,7 +544,7 @@ Ogni workflow parte da operazioni di lettura, crea un report/anteprima, prevede 
 1. **Osserva:** audit Alexa↔HA.
 2. **Localizza:** capisci se la stanza sbagliata è lato **Alexa** o l'area lato **HA**.
 3. **Prepara:** genera il piano adatto in anteprima (piano stanze Alexa **oppure** suggerimenti aree HA).
-4. **⏸ Punto di revisione:** leggi le azioni sicure/da verificare/bloccate.
+4. **Punto di revisione.** Distingui le azioni sicure da quelle da verificare o bloccate.
 5. **Applica solo il bersaglio giusto:** `sync_rooms_from_ha_areas` cambia **Alexa** (appartenenza gruppi); i suggerimenti di area cambiano **HA**. Non confonderli.
 6. **Verifica:** elenco stanze (per Alexa) o area dell'entità (per HA).
 7. **Limiti di rollback:** l'appartenenza gruppi ADD/REMOVE è reversibile ma per il sync stanze usa la **ri-sincronizzazione inversa manuale** (§12); le aree HA sono riassegnabili.
@@ -537,7 +553,7 @@ Ogni workflow parte da operazioni di lettura, crea un report/anteprima, prevede 
 1. **Osserva:** Stato → prontezza vocale.
 2. **Leggi:** report comandi vocali e superfici raggiungibili.
 3. **Capisci la causa:** nome ambiguo? doppione? dispositivo senza stanza? esposizione mancante?
-4. **⏸ Punto di revisione:** una sessione sana **non** garantisce comandi vocali sani: distingui i due piani.
+4. **Punto di revisione.** Anche con una sessione valida, nomi simili possono rendere ambiguo il comando.
 5. **Prepara la correzione:** rinomina consigliata (anteprima) o piano esposizione.
 6. **Applica** solo dopo revisione.
 7. **Verifica:** ripeti la verifica di prontezza.
@@ -546,7 +562,7 @@ Ogni workflow parte da operazioni di lettura, crea un report/anteprima, prevede 
 ### Workflow 4 — "Voglio fare pulizia dei report senza cancellare nulla per errore"
 1. **Osserva:** apri Storico, guarda quanti report ci sono.
 2. **Prova a vuoto:** esegui la pulizia report **senza** esecuzione reale.
-3. **⏸ Punto di revisione:** leggi con attenzione l'elenco di ciò che verrebbe eliminato e quanti ne verrebbero conservati.
+3. **Punto di revisione.** Controlla quali report verrebbero eliminati e quanti resterebbero sul disco.
 4. **Decidi:** procedi solo se l'elenco è quello che vuoi davvero eliminare.
 5. **Esegui:** conferma (`execute`+`confirm`).
 6. **Verifica:** l'elenco è ridotto come previsto.
@@ -556,25 +572,35 @@ Ogni workflow parte da operazioni di lettura, crea un report/anteprima, prevede 
 
 ## 12. Stanze Alexa e aree Home Assistant
 
-È l'area in cui è più facile fare confusione, quindi va detto con precisione: **"sincronizzare le stanze" può voler dire due cose diverse, su due sistemi diversi.**
+Prima di sincronizzare, scegli quale sistema contiene le assegnazioni corrette.
 
 - **`sync_rooms_from_ha_areas`** modifica **Alexa**: agisce **solo sull'appartenenza ai gruppi**, con operazioni di **aggiunta (ADD)** e **rimozione (REMOVE)** dei membri. **Non** crea gruppi, **non** li rinomina, **non** li elimina.
 - **`apply_ha_area_suggestions`** modifica **Home Assistant**: cambia l'**area assegnata alle entità** nel registro di HA. Non tocca Alexa.
 
-Non descrivere mai genericamente queste due operazioni come "sincronizzo le stanze": indica sempre **quale** sistema stai cambiando.
+**Se più aree corrispondono alla stessa stanza**, verifica `room_name_map`.
+Il piano di riparazione propone un’area HA soltanto se individua una sola
+area candidata. Controlla anche i gruppi che si distinguono solo per spazi
+o maiuscole. Correggi le ambiguità e rigenera il piano.
 
-> ⚠️ **Rollback del sync stanze non garantito.** Le operazioni ADD/REMOVE hanno, come tipo di azione, un'inversa; tuttavia non è verificato che un report di `sync_rooms_from_ha_areas` sia direttamente ripristinabile con il servizio di rollback. **Per annullare una sincronizzazione stanze, esegui una ri-sincronizzazione inversa/manuale; non contare su un rollback automatico.** Al contrario, la riassegnazione delle aree HA è reversibile.
+**Se il piano propone due correzioni opposte per la stessa entità**, scegli
+una sola direzione. In `apply_repair_plan` usa `sections: [room_membership]`
+per cambiare le stanze Alexa oppure `sections: [ha_area_suggestions]` per
+cambiare l’area in HA. Rigenera i piani precedenti e rivedi l’anteprima.
+Prima di rimuovere l’assegnazione iniziale verifica che il dispositivo
+compaia nella stanza di destinazione.
+
+> ⚠️ **Recupero.** Per annullare una sincronizzazione delle stanze, prepara manualmente le operazioni inverse. Se hai modificato l’area di un’entità in HA, verifica il ripristino dal report di esecuzione (§16).
 
 ---
 
 ## 13. Esposizione, discovery e voce
 
-Quattro concetti spesso confusi. Tenerli distinti evita errori costosi.
+Prima di intervenire, distingui queste cinque operazioni.
 
 - **Aggiornare l'inventario** — rilettura della fotografia Alexa. È una lettura (con report). Non cambia nulla.
-- **Discovery Amazon (`start_discovery`)** — chiede ad Amazon di **cercare nuovi dispositivi**. È un'operazione **lato Amazon** e **non può essere annullata**. Richiede `execute`+`confirm`.
+- **Discovery Amazon (`start_discovery`)** chiede ad Amazon di cercare dispositivi tramite la skill indicata. Inserisci lo Skill ID anche per simulare la richiesta. L’esecuzione richiede `execute` e `confirm` ed è irreversibile.
 - **Esposizione via `alexa.yaml`** — decide *quali* dispositivi Alexa vede, tramite un **file locale protetto**. Modificabile con anteprima, piano e applicazione (con backup `.bak`).
-- **Prontezza vocale** — verifica che i comandi vocali funzionino (nomi, doppioni, raggiungibilità).
+- **Prontezza vocale** individua nomi ambigui e possibili problemi di assegnazione. Per controllare come risponde un Echo, pronuncia il comando separatamente.
 - **Anteprima di compatibilità nativa** — simula come i dispositivi apparirebbero/risponderebbero via bridge nativo, **senza inviare comandi reali**.
 
 Due verità utili:
@@ -585,13 +611,13 @@ Due verità utili:
 
 ## 14. File di configurazione e policy
 
-| File | Scopo | Necessario? | Editor tipico | ASM lo scrive? | Backup | Source hash | Rollback/recupero | Verifica |
+| File | Scopo | Necessario? | Editor tipico | ASM lo scrive? | Backup | Impronta | Rollback/recupero | Verifica |
 |---|---|---|---|---|---|---|---|---|
-| `alexa.yaml` | Esposizione HAASKA/AASKA: cosa vede Alexa | Opzionale | Voce/YAML (piano) | Sì (`apply_alexa_yaml_plan`) | Sì `.bak` | Sì (opzionale) | Nessun rollback di servizio → ripristino manuale dal `.bak` | Audit esposizione |
-| `ignore.yaml` | Regole di esclusione (cosa ignorare) | Opzionale | Voce/YAML o Strumenti (piano) | Sì (`apply_policy`) | Sì `.bak` | Sì (opzionale) | Ripristino manuale dal `.bak` | Valida policy |
-| `semantic_devices.yaml` | Dispositivi multi-funzione | Opzionale | Compatibilità Alexa (piano) | Sì (`apply_semantic_policy`) | Sì `.bak` | **No** | Ripristino manuale dal `.bak` | Valida policy semantica |
-| `output_dir` | Cartella dei report (relativa a `<config>`) | Opzionale (predefinito `alexa_surface_manager`) | Config-flow / Configura | No (vi scrive i report) | — | — | — | Verifica presenza report |
-| `room_name_map` | Mappa **nome area HA → nome stanza Alexa** (chiave = area HA, valore = stanza Alexa; verificato in `_alexa_room_name_for_area`) | Opzionale | Config-flow (JSON) | No | — | — | — | Audit stanze |
+| `alexa.yaml` | Esposizione della skill ad Alexa | Opzionale | Voce/YAML | Sì (`apply_alexa_yaml_plan`) | Se esiste | Opzionale | Nessun rollback di servizio → ripristino manuale dal `.bak` | Audit esposizione |
+| `ignore.yaml` | Regole di esclusione (cosa ignorare) | Opzionale | Voce/YAML o Strumenti | Sì (`apply_policy`) | Se esiste | Opzionale | Ripristino manuale dal `.bak` | Valida policy |
+| `semantic_devices.yaml` | Dispositivi composti | Opzionale | Compatibilità Alexa | Sì (`apply_semantic_policy`) | Se esiste | **No** | Ripristino manuale dal `.bak` | Valida policy semantica |
+| `output_dir` | Cartella dei report (relativa a `<config>`) | Opzionale | Config-flow / Configura | No (vi scrive i report) | — | — | — | Verifica presenza report |
+| `room_name_map` | Mappa **nome area HA → nome stanza Alexa** | Opzionale | Config-flow (JSON) | No | — | — | — | Audit stanze |
 
 > Usa il valore predefinito di `output_dir` (`alexa_surface_manager`). Se la tua installazione ne usa un altro per motivi storici, tienine conto ma non cambiarlo senza necessità.
 
@@ -623,6 +649,11 @@ Distingui i tipi di modifica: **rinomina / appartenenza gruppi** (reversibili, s
 - appartenenza a un gruppo (aggiunta/rimozione);
 - assegnazione area in Home Assistant;
 - alcune azioni dei piani di riparazione/autofix (quelle di rinomina/appartenenza).
+
+**Singole modifiche dalla coda.** Per tornare al nome precedente o ripristinare
+una stanza, aggiorna l’elenco, prepara l’operazione inversa e rivedi la nuova
+anteprima. I report delle singole azioni della coda non consentono il ripristino
+tramite `rollback_apply_report`.
 
 **Ripristino manuale dei file protetti**
 
@@ -703,7 +734,10 @@ ASM riutilizza la sessione di AMP senza modificarne i file. Nei log oscura i cam
 - **Dipendenza obbligatoria da Alexa Media Player.**
 - **Possibile "drift" lato Amazon:** ciò che oggi funziona può cambiare.
 - **Nessuna garanzia di compatibilità permanente.**
-- **Prova su una seconda istanza.** L'installazione da zero è stata provata con Home Assistant OS 18.4, Core 2026.12.2 e AMP 5.24.1, con e senza autenticazione in AMP. La prova ha incluso i controlli dei ruoli e, con sessione valida, la lettura dell'inventario. Hanno funzionato anche i sensori senza piano di riparazione e il ricaricamento automatico delle opzioni. Disabilitando o rimuovendo ASM, pannello e servizi sono scomparsi. Aggiungendo di nuovo ASM sono tornati disponibili senza riavviare HA. Restano da provare le modifiche sul cloud e i comandi fisici.
+- **Installazione su una seconda istanza.** Con Home Assistant OS 18.4, Core 2026.12.2 e AMP 5.24.1 sono stati verificati i ruoli, le opzioni e la gestione dell’integrazione con e senza autenticazione. Con la sessione attiva è stato letto l’inventario Alexa.
+- **Modifiche su Alexa.** Le prove hanno usato gruppi temporanei e un dispositivo virtuale. Sono stati verificati i cambi di nome, l’aggiunta, lo spostamento e la rimozione dalle stanze. Dopo la pulizia tre letture hanno confermato il ripristino del catalogo iniziale.
+- **Inventari estesi.** Le prove su più pagine da 250 righe hanno usato dati simulati. Il catalogo autenticato occupava una sola pagina dell’API e più pagine da 50 risultati nel pannello.
+- **Voce e dispositivi fisici.** Le verifiche del catalogo non attestano la risposta di un Echo, l’adozione tramite discovery o l’azionamento di una luce Matter.
 - **Setup multi-account e regioni Amazon non verificati.**
 - **Fuori ambito:** onboarding di un account Amazon, configurazione HAASKA/skill/AWS.
 - **Nessun rollback universale:** eliminazioni, pulizia report e discovery sono irreversibili.
@@ -736,14 +770,15 @@ ASM riutilizza la sessione di AMP senza modificarne i file. Nei log oscura i cam
 **Primi controlli in Strumenti avanzati**
 1. Verifica la sessione Alexa.
 2. Aggiorna l'elenco dispositivi.
-3. Prossime azioni consigliate.
+3. Apri **Prossime azioni consigliate** e rivedi le proposte.
 
 **Flusso sicuro:** inventario → audit → anteprima → revisione → applica (con conferma) → verifica → (rollback se supportato).
 
 **Lista di controllo per una mutazione:** report fresco → bersaglio esatto → anteprima → rivedi bloccati → cattura hash (dove c'è) → backup → esegui solo l'approvato → verifica la superficie → conserva il report → rollback solo se supportato.
 
 **Azioni irreversibili (nessun recupero automatico):** `delete_endpoint`, `delete_group`, `prune_reports`, `start_discovery`.
-**Senza rollback ma recuperabili dal `.bak`:** le scritture su file protetti (`apply_alexa_yaml_plan`, `apply_policy`, `apply_semantic_policy`).
+
+**Recupero dei file.** Se il file esisteva, usa la copia indicata in `backup_path` dal report di `apply_alexa_yaml_plan`, `apply_policy` o `apply_semantic_policy`.
 
 **File protetti.** Prima di modificare `alexa.yaml`, `ignore.yaml` o `semantic_devices.yaml`, verifica il tuo backup. ASM crea una copia solo se sovrascrive un file esistente.
 

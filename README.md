@@ -5,7 +5,9 @@ Alexa's device and room inventory with Home Assistant. Use it to investigate
 duplicate device names, missing room assignments and differences between
 what Home Assistant exposes and what Alexa has actually added.
 
-**Unreleased beta candidate.** Manual installation was verified on a clean
+[**Beta 0.1.0-beta.1**](https://github.com/zampix1/alexa-surface-manager-public/releases/tag/0.1.0-beta.1) · [Guida in italiano](docs/USO_QUOTIDIANO_IT.md)
+
+Manual installation was verified on a clean
 second instance of Home Assistant OS 18.4 with Core 2026.12.2 and Alexa Media
 Player 5.24.1. HACS installation remains unverified. Use one
 account. On a test instance missing your real Home Assistant entities, review
@@ -89,8 +91,10 @@ is required for inventory or room analysis.
 
 1. Install **Alexa Media Player** (`alexa_media`) and verify that it can
    access the intended account. Use exactly one configured AMP account.
-2. Copy the complete `custom_components/alexa_surface_manager/` directory
-   into `<config>/custom_components/`. Restart Home Assistant.
+2. Download [the beta ZIP](https://github.com/zampix1/alexa-surface-manager-public/releases/download/0.1.0-beta.1/alexa_surface_manager-0.1.0-beta.1.zip).
+   Extract it and copy `custom_components/alexa_surface_manager/` into
+   `<config>/custom_components/`. Keep a single `custom_components` level.
+   Restart Home Assistant.
 3. Open **Settings → Devices & services → Add integration** and select
    **Alexa Surface Manager**.
 4. Keep the optional settings at their defaults for the first check. Open
@@ -100,6 +104,11 @@ The integration supports one config entry. Configuration and setup alone do
 not contact Alexa or modify its inventory. See the [installation contract](docs/INSTALLATION_CONTRACT.md)
 for prerequisites, recovery and lifecycle details. If upgrading from a legacy
 domain, follow the [manual migration guide](MIGRATION.md) first.
+
+**Experimental HACS path.** Add `https://github.com/zampix1/alexa-surface-manager-public`
+as an [Integration custom repository](https://www.hacs.xyz/docs/faq/custom_repositories/).
+Check that the selected version is the beta you intend to use. If the
+prerelease is unavailable, use the ZIP above. Use one installation method.
 
 ## First check
 
@@ -187,7 +196,7 @@ before manual cleanup. Removing ASM leaves Alexa's inventory and your
 
 ## Documentation
 
-The Italian user manual (22 pages) and service reference (28 pages) cover
+The Italian user manual and service reference cover
 the revised panel. The catalog has 61 cards for 59 distinct services. Some
 services have more than one preset. The remaining service is the internal
 controller used by light templates.

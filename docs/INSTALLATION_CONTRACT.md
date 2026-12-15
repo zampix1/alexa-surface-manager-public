@@ -1,6 +1,6 @@
 # Installation contract
 
-These requirements apply to the unreleased beta candidate.
+These requirements apply to version `0.1.0-beta.1`.
 See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
 
 ## 1. Required
@@ -100,7 +100,8 @@ and never retried or misread as an auth failure (`test_s4a5`).
 - Unattended mutations. Preview and review changes first. Check each service
   schema for its execution flags. Some actions accept only `execute`, while
   others require both `execute` and `confirm`.
-- HACS distribution and a minimum HA version have not been validated.
+- The supported installation path is manual. HACS custom repository installation
+  and a minimum HA version remain unverified.
 
 The semantic model looks for the shared Matter/Shelly package by default.
 Supply the complete `package_paths` list to scan other wrappers as well.
@@ -138,8 +139,8 @@ removal, re-addition and reload. See [validation notes](AI_HANDOFF.md).
   covers the integration's **local** state — it keeps none outside `<config>`.
   It does **not** undo remote Alexa discovery, endpoint/group deletion or other
   Alexa-side mutations, which a config backup cannot reverse.
-- Before any `execute` mutation: keep the dry-run report (it is the rollback
-  input for `rollback_apply_report`), and let `apply_*` write its apply report
-  under the report directory.
+- Keep both the preview and the execution report. Use the **apply report**
+  containing successful reversible actions as input for `rollback_apply_report`.
+  To reverse an individual queue change, prepare and review a new inverse action.
 - The integration itself never touches HA backups, `.storage` (read-only
   session lookup aside) or anything outside `<config>`.

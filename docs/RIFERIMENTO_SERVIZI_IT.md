@@ -22,7 +22,7 @@ Ogni servizio ha una scheda compatta. I campi ricorrenti:
 - **Gate reale** — cosa serve per un effetto reale: `nessuno` · `anteprima/dry-run` · `execute` · `execute+confirm` · `expected_source_hash opzionale` · `gate più severo solo nel pannello`.
 - **Recupero** — `nessun recupero necessario` · `azione inversa` · `rollback_apply_report` · `ri-sincronizzazione manuale` · `ripristino .bak` · `irreversibile`.
 
-Tutte le schede usano il **dominio corrente** `alexa_surface_manager.<servizio>`. Gli strumenti di report e staging accettano l'opzionale `output_dir` (cartella report relativa a `<config>`, predefinito `alexa_surface_manager`); non lo ripetiamo in ogni scheda.
+Tutte le schede usano il **dominio corrente** `alexa_surface_manager.<servizio>`. Prima di usare un esempio YAML, sostituisci i nomi, i percorsi e i segnaposto con i valori della tua configurazione. Per selezionare un report indica il percorso sotto la cartella di configurazione di HA. Il parametro facoltativo `output_dir` indica la cartella dei report sotto `<config>`. Vale `alexa_surface_manager` salvo diversa configurazione. Il controller della luce composta non lo accetta.
 
 ## 2. Modello di rischio/effetto (totali verificati)
 
@@ -42,7 +42,7 @@ Tutte le schede usano il **dominio corrente** `alexa_surface_manager.<servizio>`
 - **`confirm` NON è universale.** Lo richiedono i piani apply, le eliminazioni, discovery, prune, sync stanze e aree HA, controllo della luce composta; **non** lo richiedono rinomina, appartenenza gruppi e `rollback_apply_report`.
 - **Impronta del report sorgente.** `expected_source_hash` è facoltativo per `apply_policy`, `apply_alexa_yaml_plan` e i piani ordinari di `apply_repair_plan`. È obbligatorio per eseguire `physical_changes`. Se lo SHA-256 fornito è errato, l'API REST di HA risponde con **HTTP 400** prima di modificare la destinazione.
 - **Backup dei file protetti.** Prima di sovrascrivere un file, ASM ne salva una copia `.bak_...` con un nome univoco e gli stessi byte. Il ripristino è manuale. Un file creato da zero non ha una copia precedente.
-- **Il rollback è limitato, non universale** (vedi §9 e matrice §MUT).
+- **Ripristino.** Verifica le azioni reversibili nel gruppo 9 e nella matrice finale.
 
 ## 4. Autorizzazioni e conferma
 
@@ -71,15 +71,20 @@ verifica la revisione, le identità mascherate e le appartenenze prima
 di consentire le modifiche. I filtri restano nel browser. Questa lettura
 non aggiunge servizi HA e non richiama Alexa per ogni pagina.
 
+La ricerca locale mostra 50 risultati alla volta. Un ID HA esatto ha
+la precedenza sui nomi e sugli alias. **Solo nomi duplicati** evidenzia
+possibili omonimie. Se i selettori non distinguono un dispositivo, il pannello
+ne disabilita la scelta. Dopo una modifica, controlla l’inventario aggiornato.
+
 Le chiamate dirette usano i campi del singolo servizio. Le voci **Gate reale**
 descrivono questi requisiti aggiuntivi. I pulsanti del pannello che producono
 anteprime di file o ripristini restano limitati alla simulazione.
 
 ## 5. Artefatti: report, anteprima, apply, rollback
 
-- **Report** (LW): documento informativo (audit/salute/inventario). Prefisso = nome servizio (es. `inventory_*` per `refresh_inventory`).
+- **Report** (LW). Raccoglie i risultati di un controllo. Il prefisso può differire dal nome del servizio, per esempio `inventory_*` per `refresh_inventory`.
 - **Anteprima/staging** (PX): piano/editor/render che prepara una futura mutazione, senza scrivere sul file reale.
-- **Report di apply** (MUT): esito dell'esecuzione; conservalo — è l'**input di rollback** per `rollback_apply_report`.
+- **Report di esecuzione** (MUT). Conservalo per la verifica. `rollback_apply_report` legge le azioni reversibili dei piani eseguiti. Per le singole operazioni della coda prepara una nuova modifica inversa.
 - **Report di rollback**: esito del ripristino.
 Tutti i report contengono dati reali non mascherati: **non condividerli grezzi** (vedi manuale §19).
 
@@ -109,9 +114,9 @@ data:
 
 ### `build_attention_report` — Report attenzione
 - **Scopo:** raccoglie in un unico report i problemi da sistemare, in ordine di priorità. **Quando:** controllo quotidiano/settimanale. **Pannello:** Stato.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** scrittura report.
 - **Campi:** solo `output_dir`. **Gate reale:** nessuno · **confirm:** no · **hash:** no.
-- **Output:** report attenzione. **Bersaglio:** nessuno. **Verifica:** apri il report in Applica/Storico. **Recupero:** non necessario. **Irreversibile:** no. **Nota:** ideale come secondo passo dopo il controllo sessione.
+- **Output:** report attenzione. **Bersaglio:** nessuno. **Verifica:** apri il report in Applica/Storico. **Recupero:** non necessario. **Irreversibile:** no. **Nota:** esegui una nuova analisi per aggiornare i dati di partenza.
 ```yaml
 service: alexa_surface_manager.build_attention_report
 ```
@@ -154,18 +159,16 @@ service: alexa_surface_manager.build_post_discovery_drift
 
 In **Strumenti avanzati** apri il modulo di ricerca e inserisci lo Skill ID. Nel pannello si può soltanto simulare la richiesta. Verifica l'adozione con un nuovo inventario.
 
-- **Scopo:** chiede ad Amazon di avviare una nuova ricerca dei dispositivi. **Quando:** un dispositivo nuovo non compare e serve la discovery lato Amazon. **Pannello:** Inventario (parte in prova).
+- **Scopo:** chiede ad Amazon di avviare una nuova ricerca dei dispositivi. **Quando:** un dispositivo nuovo non compare e serve la discovery lato Amazon. **Pannello.** Strumenti avanzati, solo anteprima.
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione (lato Amazon)** · **Locale:** scrittura report.
-- **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali interni: `skill_id`, `skill_stage` (default `LIVE`), `request_id`, `pams_partner_id`. **Default/dry-run:** senza `execute` resta `dry_run`. **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** no.
+- **Campi.** Indica `skill_id` anche in anteprima. Senza questo valore ASM restituisce `BLOCKED` con motivo `missing_skill_id`. Sono facoltativi `skill_stage` (predefinito `LIVE`), `request_id` e `pams_partner_id`. Per eseguire servono `execute: true` e `confirm: true`.
 - **Output:** report discovery. **Bersaglio reale:** ricerca dispositivi **lato Amazon**. **Verifica:** `build_post_discovery_drift` / `refresh_inventory`. **Recupero:** **irreversibile — nessun rollback** (operazione Amazon). **Irreversibile:** **sì.** **Rifiuti:** `execute` senza `confirm` → bloccato (`execute_requires_confirm_true`). **Nota:** non annullabile; usala solo se davvero necessaria.
 ```yaml
-# Anteprima (sicura):
+# Sostituisci il segnaposto con l'ID della skill.
 service: alexa_surface_manager.start_discovery
-# --- ESECUZIONE REALE — NON REVERSIBILE (lato Amazon). Decommenta consapevolmente ---
-# service: alexa_surface_manager.start_discovery
-# data:
-#   execute: true
-#   confirm: true
+data:
+  skill_id: "<id_della_skill>"
+  execute: false
 ```
 
 ### `build_rename_advisor` — Consulente di rinomina
@@ -191,8 +194,8 @@ service: alexa_surface_manager.run_voice_ready_check
 ```
 
 ### `build_voice_ready_report` — Report prontezza vocale
-- **Scopo:** crea il report con lo stato aggiornato dei comandi vocali. **Quando:** verifica settimanale. **Pannello:** Voce/YAML.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi:** solo `output_dir`. **Gate reale:** nessuno · **confirm:** no · **hash:** no.
+- **Scopo:** riassume i controlli vocali già eseguiti. **Quando:** verifica settimanale. **Pannello:** Voce/YAML.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** scrittura report. **Campi:** solo `output_dir`. **Gate reale:** nessuno · **confirm:** no · **hash:** no.
 - **Output:** report. **Bersaglio:** nessuno. **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_voice_ready_report
@@ -207,7 +210,7 @@ service: alexa_surface_manager.build_voice_command_report
 ```
 
 ### `build_voice_surface_report` — Report superfici vocali
-- **Scopo:** mostra quali dispositivi e funzioni sono raggiungibili dai comandi vocali. **Quando:** per capire la copertura vocale. **Pannello:** Voce/YAML.
+- **Scopo:** stima la copertura dei comandi vocali sulla base dell’inventario. **Quando:** per capire la copertura vocale. **Pannello:** Voce/YAML.
 - **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi opzionali:** `domains` (default domini vocali), `include_external` (default `true`). **Gate reale:** nessuno · **confirm:** no · **hash:** no.
 - **Output:** report. **Bersaglio:** nessuno. **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
@@ -261,7 +264,7 @@ service: alexa_surface_manager.build_room_sync_plan
 ### `suggest_ha_areas_from_alexa` — Suggerisci aree HA
 - **Scopo:** suggerisce aree di Home Assistant basandosi sulle stanze Alexa, senza modificare nulla. **Quando:** prima di `apply_ha_area_suggestions`. **Pannello:** Stanze (anteprima).
 - **Classe:** PX · **Esterno:** Alexa lettura (+ HA) · **Locale:** artefatto staging. **Campi opzionali:** `domains`, `manufacturer` (default `Home Assistant`). **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
-- **Output:** piano di suggerimenti. **Bersaglio:** nessuno. **Verifica:** leggi le proposte. **Recupero:** non necessario. **Irreversibile:** no.
+- **Verifica.** Controlla che la stanza corrisponda a una sola area HA. Se più aree condividono il nome della stanza, verifica `room_name_map` e ricalcola i suggerimenti prima di applicare modifiche.
 ```yaml
 service: alexa_surface_manager.suggest_ha_areas_from_alexa
 ```
@@ -273,15 +276,12 @@ La sincronizzazione confronta stanze e aree senza applicare le esclusioni di `ig
 - **Scopo:** allinea l'appartenenza dei gruppi Alexa alle aree HA. **Quando:** dopo aver rivisto un piano stanze. **Pannello:** Stanze (solo anteprima).
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione (solo appartenenza gruppi ADD/REMOVE)** · **Locale:** scrittura report.
 - **Campi opzionali:** `remove_wrong_groups` (default `false`), `domains`, `manufacturer` (default `Home Assistant`), `max_actions` (default 50). **Esecuzione.** Servono `execute: true` e `confirm: true`. Entrambi sono disattivati per impostazione predefinita. Nessun controllo tramite hash.
-- **Output:** report di sync. **Bersaglio reale:** **appartenenza gruppi Alexa** (aggiunta/rimozione membri). **Non** crea, rinomina o elimina gruppi. **Verifica:** `list_rooms`. **Recupero:** le azioni ADD/REMOVE hanno un'inversa, **ma la consumabilità di un report di sync da parte di `rollback_apply_report` non è verificata → usa una ri-sincronizzazione manuale inversa; non contare su un rollback automatico.** **Irreversibile:** no (ma recupero manuale). **Rifiuti:** `execute` senza `confirm`.
+- **Verifica e recupero.** Controlla i membri dei gruppi con `list_rooms`. Per annullare una modifica prepara manualmente l’azione inversa. La sincronizzazione può aggiungere e rimuovere membri. I gruppi e i loro nomi rimangono invariati.
 ```yaml
-# Anteprima (sicura) — genera prima il piano:
-service: alexa_surface_manager.build_room_sync_plan
-# --- ESECUZIONE REALE (muta appartenenza gruppi Alexa). Ripristino: ri-sync manuale ---
-# service: alexa_surface_manager.sync_rooms_from_ha_areas
-# data:
-#   execute: true
-#   confirm: true
+# Dopo aver rivisto il report di build_room_sync_plan
+service: alexa_surface_manager.sync_rooms_from_ha_areas
+data:
+  execute: false
 ```
 
 ### `apply_ha_area_suggestions` — Applica aree a Home Assistant
@@ -290,13 +290,11 @@ service: alexa_surface_manager.build_room_sync_plan
 - **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali: `plan_path`, `report_path`, `actions` (default `["suggest_set_area"]`), `max_actions` (default 50). **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** no.
 - **Verifica e recupero.** Controlla l'area in HA e conserva il **report di esecuzione**. Per ripristinare l'area precedente di un'entità, passa quel report a `rollback_apply_report`. Verifica l'anteprima e approva il ripristino prima di eseguirlo.
 ```yaml
-# Anteprima (sicura):
-service: alexa_surface_manager.suggest_ha_areas_from_alexa
-# --- ESECUZIONE REALE (muta le AREE di Home Assistant, non Alexa) ---
-# service: alexa_surface_manager.apply_ha_area_suggestions
-# data:
-#   execute: true
-#   confirm: true
+# Dopo aver rivisto il report di suggest_ha_areas_from_alexa
+service: alexa_surface_manager.apply_ha_area_suggestions
+data:
+  report_path: suggest_ha_areas_from_alexa_esempio.json
+  execute: false
 ```
 
 ---
@@ -378,12 +376,7 @@ service: alexa_surface_manager.render_alexa_yaml
 service: alexa_surface_manager.apply_alexa_yaml_plan
 data:
   execute: false
-# --- ESECUZIONE REALE (scrive alexa.yaml) ---
-# service: alexa_surface_manager.apply_alexa_yaml_plan
-# data:
-#   execute: true
-#   confirm: true
-#   expected_source_hash: "<hash_dal_report_approvato>"   # opzionale ma consigliato
+  # expected_source_hash: "<sha256_del_piano_approvato>"
 ```
 
 ---
@@ -439,12 +432,7 @@ data:
 service: alexa_surface_manager.apply_policy
 data:
   execute: false
-# --- ESECUZIONE REALE (scrive ignore.yaml) ---
-# service: alexa_surface_manager.apply_policy
-# data:
-#   execute: true
-#   confirm: true
-#   expected_source_hash: "<hash_dal_report_approvato>"   # opzionale ma consigliato
+  # expected_source_hash: "<sha256_del_piano_approvato>"
 ```
 
 ### `validate_semantic_policy` — Valida policy semantica
@@ -469,13 +457,11 @@ service: alexa_surface_manager.render_semantic_policy
 - **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali `report_path`, `semantic_policy_path` (default: `semantic_devices.yaml` nella cartella dati configurata dell'integrazione, come per la validazione). **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** **NO (non accettato).**
 - **Controlli.** `apply_semantic_policy` non accetta `expected_source_hash`. Dopo l'esecuzione verifica con `validate_semantic_policy`. Se hai sovrascritto `semantic_devices.yaml`, ripristinalo manualmente dalla copia indicata in `backup_path`.
 ```yaml
-# Anteprima (sicura):
-service: alexa_surface_manager.render_semantic_policy
-# --- ESECUZIONE REALE (scrive semantic_devices.yaml senza controllo hash) ---
-# service: alexa_surface_manager.apply_semantic_policy
-# data:
-#   execute: true
-#   confirm: true
+# Dopo aver rivisto il report di render_semantic_policy
+service: alexa_surface_manager.apply_semantic_policy
+data:
+  report_path: render_semantic_policy_esempio.json
+  execute: false
 ```
 
 ---
@@ -500,7 +486,7 @@ service: alexa_surface_manager.build_semantic_device_model
 
 ### `build_master_feature_wizard` — Wizard funzione principale
 - **Scopo:** guida la scelta della funzione principale per i dispositivi con più funzioni. **Quando:** per decidere la funzione "master". **Pannello:** Compatibilità Alexa (anteprima).
-- **Classe:** PX · **Esterno:** Alexa lettura · **Locale:** artefatto staging. **Campi opzionali:** `report_path`. **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
+- **Classe:** PX · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** artefatto staging. **Campi opzionali:** `report_path`. **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
 - **Output:** artefatto wizard. **Bersaglio:** nessuno. **Verifica:** apri il wizard. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_master_feature_wizard
@@ -509,7 +495,7 @@ service: alexa_surface_manager.build_master_feature_wizard
 ### `build_master_feature_create_plan` — Piano creazione funzione principale
 - **Scopo:** prepara il piano per creare la funzione principale scelta, senza applicarlo. **Quando:** dopo il wizard. **Pannello:** Compatibilità Alexa (anteprima).
 - **Classe:** PX · **Esterno:** nessuno · **Locale:** artefatto staging. **Campi opzionali (default tra parentesi):** `name` (`""`), `master_entity`, `power_entity`, `feature_entity`, `area`, `verified_matter` (`false`), `supported_features`, `display_category` (`LIGHT`), `package_path`, `yaml_path` (`alexa.yaml`), `semantic_policy_path`. **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
-- **Output:** piano. **Bersaglio:** nessuno. **Verifica:** leggi il piano. **Recupero:** non necessario. **Irreversibile:** no. **Nota:** **Crea una luce composta** richiede relè, lampadina e nuova luce. Seleziona `verified_matter` per una lampadina registrata con Matter. Il modello standard richiede gli script indicati nel piano. La modalità automatica distingue luminosità, temperatura del bianco e colore. Sostituisci i segnaposto prima dell'uso.
+- **Output:** piano. **Bersaglio:** nessuno. **Verifica:** leggi il piano. **Recupero:** non necessario. **Irreversibile:** no. **Nota:** **Crea una luce composta** richiede relè, lampadina e nuova luce. Seleziona `verified_matter` per una lampadina registrata con Matter. Il piano standard segnala le azioni degli script che HA non trova. Configurale prima di usare la luce. Per il bianco regolabile il modello Matter usa i limiti in kelvin dichiarati dalla lampadina. Se la coppia di valori manca o è incoerente usa i limiti predefiniti. Se le funzioni scelte sono incompatibili con le modalità dichiarate in HA, controlla l’avviso nel piano e rivedi la scelta.
 ```yaml
 service: alexa_surface_manager.build_master_feature_create_plan
 data:
@@ -522,7 +508,7 @@ data:
 
 ### `build_native_discovery_preview` — Anteprima discovery nativa
 - **Scopo:** mostra come i dispositivi verrebbero presentati ad Alexa dall'integrazione nativa. **Quando:** per valutare la compatibilità nativa. **Pannello:** Compatibilità Alexa.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi opzionali:** `yaml_path` (default `alexa.yaml`). **Gate reale:** anteprima (nessuna mutazione) · **confirm:** no · **hash:** no.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa la configurazione locale · **Locale:** scrittura report. **Campi opzionali:** `yaml_path` (default `alexa.yaml`). **Gate reale:** anteprima (nessuna mutazione) · **confirm:** no · **hash:** no.
 - **Output:** report. **Bersaglio:** nessuno (non invia nulla). **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_native_discovery_preview
@@ -530,7 +516,7 @@ service: alexa_surface_manager.build_native_discovery_preview
 
 ### `build_native_state_report_preview` — Anteprima stato nativo
 - **Scopo:** mostra lo stato che l'integrazione nativa riporterebbe ad Alexa. **Quando:** verifica compatibilità. **Pannello:** Compatibilità Alexa.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** anteprima · **confirm:** no · **hash:** no.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** anteprima · **confirm:** no · **hash:** no.
 - **Output:** report. **Bersaglio:** nessuno. **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_native_state_report_preview
@@ -538,7 +524,7 @@ service: alexa_surface_manager.build_native_state_report_preview
 
 ### `build_native_readiness_report` — Report prontezza nativa
 - **Scopo:** controlla se l'integrazione nativa è pronta a rispondere ad Alexa. **Quando:** prima di affidarsi al bridge nativo. **Pannello:** Compatibilità Alexa.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** nessuno · **confirm:** no · **hash:** no.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** nessuno · **confirm:** no · **hash:** no.
 - **Output:** report prontezza. **Bersaglio:** nessuno. **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_native_readiness_report
@@ -546,7 +532,7 @@ service: alexa_surface_manager.build_native_readiness_report
 
 ### `build_native_directive_plan` — Piano direttive native
 - **Scopo:** simula i comandi che Alexa invierebbe ai dispositivi, senza eseguirli. **Quando:** per capire il comportamento nativo. **Pannello:** Compatibilità Alexa.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** anteprima (dry-run, nessun comando reale) · **confirm:** no · **hash:** no.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** anteprima (dry-run, nessun comando reale) · **confirm:** no · **hash:** no.
 - **Output:** report simulazione. **Bersaglio:** nessuno. **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_native_directive_plan
@@ -554,7 +540,7 @@ service: alexa_surface_manager.build_native_directive_plan
 
 ### `build_native_handler_fixtures` — Fixture handler nativi
 - **Scopo:** genera i dati di prova usati per verificare la compatibilità con Alexa. **Quando:** per test/diagnostica avanzata. **Pannello:** Compatibilità Alexa/Strumenti.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** nessuno · **confirm:** no · **hash:** no.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** scrittura report. **Campi opzionali:** `report_path`. **Gate reale:** nessuno · **confirm:** no · **hash:** no.
 - **Output:** report fixture. **Bersaglio:** nessuno. **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_native_handler_fixtures
@@ -565,7 +551,7 @@ service: alexa_surface_manager.build_native_handler_fixtures
 Il campo facoltativo `state_report_path` seleziona il JSON di `build_native_state_report_preview` sotto la cartella di configurazione. Il file deve avere la struttura prevista. Un percorso errato interrompe la prova. Omettendolo, il servizio usa l'ultimo report disponibile o i segnaposto.
 
 - **Scopo:** verifica in prova come i comandi vengono instradati ai dispositivi. **Quando:** diagnostica di instradamento. **Pannello:** Compatibilità Alexa.
-- **Classe:** LW · **Esterno:** Alexa lettura · **Locale:** scrittura report. **Campi opzionali:** `report_path`, `state_report_path`. **Gate reale:** anteprima (dry-run) · **confirm:** no · **hash:** no.
+- **Classe:** LW · **Esterno.** Nessuna richiesta ad Alexa, usa i report locali · **Locale:** scrittura report. **Campi opzionali:** `report_path`, `state_report_path`. **Gate reale:** anteprima (dry-run) · **confirm:** no · **hash:** no.
 - **Output:** report. **Bersaglio:** nessuno. **Verifica:** leggi il report. **Recupero:** non necessario. **Irreversibile:** no.
 ```yaml
 service: alexa_surface_manager.build_native_dispatch_dry_run
@@ -596,12 +582,7 @@ data:
 service: alexa_surface_manager.prune_reports
 data:
   keep_latest: 5
-# --- ESECUZIONE REALE — CANCELLAZIONE DEFINITIVA, NESSUN RECUPERO. Decommenta consapevolmente ---
-# service: alexa_surface_manager.prune_reports
-# data:
-#   keep_latest: 5
-#   execute: true
-#   confirm: true
+  execute: false
 ```
 
 ---
@@ -609,7 +590,7 @@ data:
 # Gruppo 9 — Riparazioni, rollback e mutazioni dirette
 
 ### `build_repair_plan` — Piano di riparazione
-- **Scopo:** analizza i problemi rilevati e propone interventi, senza applicarli. **Quando:** dopo un audit con rilievi. **Pannello:** Applica (anteprima).
+- **Scopo.** Dopo l’audit rigenera i piani precedenti. Le correzioni per stanze Alexa e aree HA possono essere alternative per la stessa entità. In **Applica** rivedi l’anteprima e scegli la direzione.
 - **Classe:** PX · **Esterno:** Alexa lettura · **Locale:** artefatto staging. **Campi opzionali:** `domains`, `manufacturer` (default `Home Assistant`), `include_snapshot` (default `true`). **Gate reale:** anteprima/dry-run · **confirm:** no · **hash:** no.
 - **Piano dedicato.** Il campo facoltativo `physical_changes` accetta da una a dieci richieste esplicite. Il piano risultante scade dopo 15 minuti. Rivedi tutte le operazioni prima di approvarlo.
 ```yaml
@@ -620,6 +601,7 @@ service: alexa_surface_manager.build_repair_plan
 - **Scopo:** esegue le modifiche già esaminate e confermate. **Quando:** dopo aver rivisto il piano. **Pannello:** Applica (solo anteprima).
 - **Classe:** **MUT** · **Esterno:** Alexa o Home Assistant · **Locale:** report ed eventuali modifiche alla configurazione.
 - **Piani ordinari.** Scegli il report con `plan_path` o `report_path`. Sono facoltativi `sections`, `max_actions` (default 50), `allow_delete` (default `false`) ed `expected_source_hash`. Per eseguire servono `execute: true` e `confirm: true`.
+- **Correzioni opposte per la stessa entità.** Seleziona `sections: [room_membership]` per modificare Alexa oppure `sections: [ha_area_suggestions]` per modificare HA. Se includi entrambe le direzioni, anche omettendo `sections`, l’anteprima salta le proposte in conflitto. L’esecuzione via REST restituisce HTTP 400 prima di scrivere, anche con `max_actions: 1`. Per gli spostamenti ASM verifica l’appartenenza alla destinazione prima di rimuovere quella iniziale.
 - **Correzioni fisiche.** Indica solo `sections: [physical_changes]` anche in anteprima. Il limite `max_actions` deve coprire tutto il piano. Per eseguire, oltre a `execute` e `confirm`, **è obbligatorio** `expected_source_hash` con lo SHA-256 del piano approvato. Un'impronta errata produce HTTP 400 via REST per entrambi i tipi di piano.
 - **Verifica e recupero.** Controlla con `audit_alexa_to_ha` e `list_rooms`. Usa `rollback_apply_report` per le sole operazioni reversibili. Le eliminazioni richiedono `allow_delete: true` e sono irreversibili.
 ```yaml
@@ -643,16 +625,13 @@ service: alexa_surface_manager.build_autofix_plan
 - **Scopo:** applica le correzioni automatiche approvate. **Quando:** dopo aver rivisto il piano autofix. **Pannello:** Applica (solo anteprima).
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione** (rinomina/appartenenza; delete gruppi se `allow_delete_groups`) · **Locale:** scrittura report.
 - **Campi:** `execute` (default `false`), `confirm` (default `false`); opzionali `plan_path`, `report_path`, `include_manual_review` (default `false`), **`allow_delete_groups` (default `false`)**, `max_actions` (default 50). **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** no.
-- **Output:** report di apply con azioni inverse. **Bersaglio reale:** **Alexa** (delete gruppi solo se `allow_delete_groups`). **Verifica:** `list_rooms`/`audit_alexa_to_ha`. **Recupero:** **`rollback_apply_report`** per le azioni reversibili; le eventuali eliminazioni **no**. **Irreversibile:** solo le eliminazioni (se abilitate). **Rifiuti:** `execute` senza `confirm`.
+- **Verifica.** Leggi il report e controlla con `list_rooms`. Per le rinomine di gruppo usa la coda del pannello. Il piano automatico le salta. `rollback_apply_report` copre le azioni reversibili. Le eliminazioni sono definitive.
 ```yaml
-# Anteprima (sicura):
-service: alexa_surface_manager.build_autofix_plan
-# --- ESECUZIONE REALE (muta Alexa). Le eliminazioni di gruppi richiedono allow_delete_groups: true ---
-# service: alexa_surface_manager.apply_autofix_plan
-# data:
-#   execute: true
-#   confirm: true
-#   allow_delete_groups: false
+# Dopo aver rivisto il report di build_autofix_plan
+service: alexa_surface_manager.apply_autofix_plan
+data:
+  plan_path: build_autofix_plan_esempio.json
+  execute: false
 ```
 
 ### `rollback_apply_report` — Annulla un'applicazione
@@ -676,49 +655,39 @@ data:
 ### `rename_endpoint` — Rinomina dispositivo Alexa
 - **Scopo:** cambia il nome di un dispositivo nell'account Alexa. **Quando:** per correggere nomi ambigui. **Pannello:** Risolvi, coda (richiede digitare `EXECUTE`).
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione** · **Locale:** scrittura report.
-- **Campi:** **obbligatorio `new_name`**; selettore endpoint (`endpoint_id`/`entity_id`/`name`/`manufacturer`, almeno uno); `execute` (default `false`); opzionali `expected_current_name`, `allow_multiple` (default `false`). **Gate reale:** **solo `execute`** · **confirm:** **no** · **hash:** no.
-- **Output:** report con `inventory_change`. **Bersaglio reale:** **nome dispositivo Alexa.** **Verifica:** `audit_alexa_to_ha`/`refresh_inventory`. **Recupero:** **azione inversa** (rinomina all'indietro) via `rollback_apply_report`. **Irreversibile:** no. **Rifiuti:** nessun selettore; corrispondenze multiple senza `allow_multiple`.
+- **Campi.** Indica `new_name` e almeno uno tra `endpoint_id`, `entity_id` e `name`. Puoi aggiungere `manufacturer` ed `expected_current_name`. I campi `allow_multiple` ed `execute` sono disattivati per impostazione predefinita. Per eseguire basta `execute: true`.
+- **Output:** report con `inventory_change`. **Bersaglio reale:** **nome dispositivo Alexa.** **Verifica:** `audit_alexa_to_ha`/`refresh_inventory`. **Recupero:** ripeti la rinomina indicando il nome precedente. **Irreversibile:** no. **Rifiuti:** nessun selettore; corrispondenze multiple senza `allow_multiple`.
 ```yaml
 # Anteprima (sicura):
 service: alexa_surface_manager.rename_endpoint
 data:
   entity_id: light.example
   new_name: Nome Esempio
-# --- ESECUZIONE REALE (rinomina il dispositivo Alexa; reversibile) ---
-# service: alexa_surface_manager.rename_endpoint
-# data:
-#   entity_id: light.example
-#   new_name: Nome Esempio
-#   execute: true
+  execute: false
 ```
 
 ### `rename_group` — Rinomina stanza/gruppo Alexa
 - **Scopo:** cambia il nome di una stanza o gruppo Alexa. **Quando:** per correggere il nome di una stanza. **Pannello:** Risolvi, coda (`EXECUTE`).
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione** · **Locale:** scrittura report.
 - **Campi:** **obbligatorio `new_name`**; selettore gruppo (`group_id`/`group_name`, almeno uno); `execute` (default `false`); opzionale `expected_current_name`. **Gate reale:** **solo `execute`** · **confirm:** **no** · **hash:** no.
-- **Output:** report. **Bersaglio reale:** **nome gruppo Alexa.** **Verifica:** `list_rooms`. **Recupero:** **azione inversa** via `rollback_apply_report`. **Irreversibile:** no. **Rifiuti:** nessun selettore gruppo.
+- **Output:** report. **Bersaglio reale:** **nome gruppo Alexa.** **Verifica:** `list_rooms`. **Recupero:** ripeti la rinomina indicando il nome precedente. **Irreversibile:** no. **Rifiuti:** nessun selettore gruppo.
 ```yaml
 # Anteprima (sicura):
 service: alexa_surface_manager.rename_group
 data:
   group_name: group_example
   new_name: Stanza Esempio
-# --- ESECUZIONE REALE (rinomina il gruppo Alexa; reversibile) ---
-# service: alexa_surface_manager.rename_group
-# data:
-#   group_name: group_example
-#   new_name: Stanza Esempio
-#   execute: true
+  execute: false
 ```
 
 ### `delete_endpoint` — Elimina dispositivo Alexa
 - **Scopo:** elimina un dispositivo dall'account Alexa. **Quando:** solo se davvero necessario. **Pannello:** disponibile solo come servizio HA.
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione** · **Locale:** scrittura report.
-- **Anteprima.** Indica almeno un selettore tra `endpoint_id`, `entity_id` e `name`. `expected_current_name` è facoltativo in anteprima. `allow_multiple`, `execute` e `confirm` sono disattivati per impostazione predefinita.
+- **Anteprima.** Indica almeno un selettore tra `endpoint_id`, `entity_id` e `name`. Puoi aggiungere `manufacturer` come filtro. `expected_current_name` è facoltativo in anteprima. `allow_multiple`, `execute` e `confirm` sono disattivati per impostazione predefinita.
 - **Esecuzione.** Servono `execute: true`, `confirm: true` e **`expected_current_name` con il nome attuale esatto** di ogni dispositivo selezionato. Nessun controllo tramite hash.
 - **Output:** report. **Bersaglio reale:** **dispositivo Alexa (eliminato).** **Verifica:** `refresh_inventory`. **Recupero:** **NESSUNO da ASM.** Ricrea il dispositivo riabilitando l'integrazione/skill/dispositivo di origine, poi discovery. **Irreversibile:** **sì (da ASM).** **Rifiuti:** `execute` senza `confirm`.
 ```yaml
-# ATTENZIONE: ELIMINAZIONE IRREVERSIBILE. Nessun esempio eseguibile diretto — solo template con execute:false.
+# ELIMINAZIONE IRREVERSIBILE. Esempio commentato per la sola anteprima.
 # service: alexa_surface_manager.delete_endpoint
 # data:
 #   entity_id: light.example
@@ -730,13 +699,14 @@ data:
 ### `delete_group` — Elimina stanza/gruppo Alexa
 - **Scopo:** elimina una stanza o gruppo dall'account Alexa. **Quando:** solo se davvero necessario. **Pannello:** solo anteprima del gruppo.
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione** · **Locale:** scrittura report.
-- **Campi:** selettore gruppo (almeno uno); `execute` (default `false`), **`confirm` (default `false`)**; opzionale `expected_current_name`. **Gate reale:** **execute + confirm** · **confirm:** **sì** · **hash:** no.
-- **Output:** report. **Bersaglio reale:** **gruppo Alexa (eliminato).** **Verifica:** `list_rooms`. **Recupero:** **NESSUNO da ASM** (ricreazione gruppo non implementata). Ricrea tramite l'**interfaccia di gestione Alexa**. **Irreversibile:** **sì (da ASM).** **Rifiuti:** `execute` senza `confirm`.
+- **Campi.** Individua un solo gruppo con `group_id` o `group_name`. Il gruppo deve essere vuoto, senza membri né sottogruppi. Per eliminarlo servono `execute: true`, `confirm: true` e `expected_current_name` con il nome esatto. In anteprima il nome atteso è facoltativo.
+- **Output:** report. **Bersaglio reale:** **gruppo Alexa (eliminato).** **Verifica:** `list_rooms`. **Recupero:** l’eliminazione è definitiva. Se necessario crea un nuovo gruppo nell’app Alexa e ricostruisci le assegnazioni. **Irreversibile:** **sì (da ASM).** **Rifiuti:** `execute` senza `confirm`.
 ```yaml
-# ATTENZIONE: ELIMINAZIONE IRREVERSIBILE. Nessun esempio eseguibile diretto — solo template con execute:false.
+# ELIMINAZIONE IRREVERSIBILE. Esempio commentato per la sola anteprima.
 # service: alexa_surface_manager.delete_group
 # data:
 #   group_name: group_example
+#   expected_current_name: group_example
 #   execute: false   # NON impostare true senza ricreazione manuale prevista
 #   confirm: false
 ```
@@ -744,26 +714,21 @@ data:
 ### `add_endpoint_to_group` — Aggiungi dispositivo a stanza
 - **Scopo:** aggiunge un dispositivo a una stanza Alexa. **Quando:** per correggere l'appartenenza. **Pannello:** Risolvi, coda (`EXECUTE`).
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione (appartenenza)** · **Locale:** scrittura report.
-- **Campi:** selettore gruppo (almeno uno) + selettore endpoint (almeno uno); `execute` (default `false`); opzionale `allow_multiple`. **Gate reale:** **solo `execute`** · **confirm:** **no** · **hash:** no.
-- **Output:** report. **Bersaglio reale:** **appartenenza gruppo Alexa.** **Verifica:** `list_rooms`. **Recupero:** **azione inversa** = `remove_endpoint_from_group` (via `rollback_apply_report`). **Irreversibile:** no. **Rifiuti:** selettori mancanti.
+- **Campi.** Scegli il gruppo con `group_id` o `group_name` e il dispositivo con `endpoint_id`, `entity_id` o `name`. Puoi filtrare per `manufacturer`. `execute` e `allow_multiple` sono disattivati per impostazione predefinita. **Gate reale:** **solo `execute`** · **confirm:** **no** · **hash:** no.
+- **Output:** report. **Bersaglio reale:** **appartenenza gruppo Alexa.** **Verifica:** `list_rooms`. **Recupero:** **azione inversa** = `remove_endpoint_from_group`. **Irreversibile:** no. **Rifiuti:** selettori mancanti.
 ```yaml
 # Anteprima (sicura):
 service: alexa_surface_manager.add_endpoint_to_group
 data:
   group_name: group_example
   entity_id: light.example
-# --- ESECUZIONE REALE (aggiunge alla stanza; reversibile con remove) ---
-# service: alexa_surface_manager.add_endpoint_to_group
-# data:
-#   group_name: group_example
-#   entity_id: light.example
-#   execute: true
+  execute: false
 ```
 
 ### `remove_endpoint_from_group` — Togli dispositivo da stanza
 - **Scopo:** toglie un dispositivo da una stanza Alexa. **Quando:** per correggere l'appartenenza. **Pannello:** Risolvi, coda (`EXECUTE`).
 - **Classe:** **MUT** · **Esterno:** **Alexa mutazione (appartenenza)** · **Locale:** scrittura report.
-- **Campi:** selettore gruppo (almeno uno) + selettore endpoint (almeno uno); `execute` (default `false`); opzionale `allow_multiple`. **Gate reale:** **solo `execute`** · **confirm:** **no** · **hash:** no.
+- **Campi.** Scegli il gruppo con `group_id` o `group_name` e il dispositivo con `endpoint_id`, `entity_id` o `name`. Puoi filtrare per `manufacturer`. `execute` e `allow_multiple` sono disattivati per impostazione predefinita. **Gate reale:** **solo `execute`** · **confirm:** **no** · **hash:** no.
 - **Output:** report. **Bersaglio reale:** **appartenenza gruppo Alexa.** **Verifica:** `list_rooms`. **Recupero:** **azione inversa** = `add_endpoint_to_group`. **Irreversibile:** no. **Rifiuti:** selettori mancanti.
 ```yaml
 # Anteprima (sicura):
@@ -771,12 +736,7 @@ service: alexa_surface_manager.remove_endpoint_from_group
 data:
   group_name: group_example
   entity_id: light.example
-# --- ESECUZIONE REALE (toglie dalla stanza; reversibile con add) ---
-# service: alexa_surface_manager.remove_endpoint_from_group
-# data:
-#   group_name: group_example
-#   entity_id: light.example
-#   execute: true
+  execute: false
 ```
 
 ---
@@ -787,10 +747,11 @@ data:
 - **Classe:** **MUT** · **Esterno:** **HA mutazione** · **Locale:** nessun file; evento `alexa_surface_manager_master_control` con esito.
 - **Campi obbligatori:** `master_entity`, `power_entity`, `feature_entity`, `operation` (`turn_on` oppure `turn_off`). ASM individua automaticamente il nodo e l'endpoint Matter.
 - **Prerequisiti anche in anteprima.** Dichiara un solo abbinamento tra luce master, relè e lampadina in `semantic_devices.yaml`. Tutte e tre le entità devono essere presenti in Home Assistant e `feature_entity` deve essere una luce registrata con l'integrazione Matter. Se manca il file o la registrazione Matter, ASM indica nel messaggio cosa correggere e si ferma prima di inviare comandi.
-- **Campi opzionali:** `brightness` (1–255), `color_temp_kelvin`, `hs_color`, `rgb_color`. Temperatura, HS e RGB sono alternativi. La luminosità omessa viene conservata.
+- **Parametri per `turn_on`.** Puoi indicare `brightness` (1-255) e al massimo uno tra `color_temp_kelvin`, `hs_color` e `rgb_color`. Per `turn_off` ometti tutti e quattro i parametri.
+- **Capacità della lampadina.** Le funzioni richieste devono figurare nella configurazione semantica. Quando HA indica chiaramente le modalità supportate, il controller rifiuta quelle incompatibili anche in anteprima. Rispetta l’intervallo di temperatura dichiarato in kelvin. È prevista una tolleranza per gli arrotondamenti.
 - **Gate reale:** anteprima per impostazione predefinita; esecuzione solo con `execute: true` e `confirm: true`. Non accetta `output_dir`, percorsi, nodo o endpoint.
-- **Comportamento:** dopo il ritorno dell'alimentazione verifica una lettura Matter reale, con limite temporale; i comandi della stessa coppia sono serializzati. Se il riscontro colore è discordante, legge gli attributi interessati e riallinea il modello HA. Le azioni non vengono ripetute automaticamente.
-- **Esiti:** `on`, `off`, `superseded`, `power_only_off` con avviso, oppure errore esplicito. Un problema della lampadina non impedisce di tentare lo spegnimento dell'alimentazione, il cui stato viene verificato. La verifica riguarda i dati del dispositivo, non una misura ottica.
+- **Accensione.** ASM verifica lo stato del relè. Dopo il ritorno dell’alimentazione o se la lampadina è indisponibile a relè acceso, attende una lettura Matter entro un tempo limitato. Verifica lo stato finale del relè e le proprietà richieste alla lampadina. Se il colore risulta discordante, rilegge gli attributi interessati. I comandi della stessa coppia sono eseguiti in sequenza e non sono ripetuti automaticamente.
+- **Esiti.** L’evento distingue `preview`, `on`, `off`, `superseded` (richiesta superata da una più recente), `power_only_off` e `failed`. Se la lampadina è irraggiungibile ma il relè risulta spento dopo il comando, `power_only_off` segnala con un avviso che è stato verificato solo il taglio dell’alimentazione. La verifica si basa sugli stati riferiti dai dispositivi.
 - **Compatibilità:** richiede integrazione Matter attiva e API client riconoscibili. In caso di incompatibilità rifiuta l'operazione prima di comandare. Gli altri master mantengono il percorso precedente finché non vengono convertiti esplicitamente.
 
 ---
@@ -801,19 +762,19 @@ data:
 |---|---|---|---|---|---|---|---|---|---|
 | `control_master_light` | **HA** (coppia relè/lampadina dichiarata) | sì | sì | **sì** | assente | no | non applicabile | comando inverso esplicito | no |
 | `start_discovery` | Alexa (Amazon) | sì | sì | **sì** | — | no | no | **no** | **sì** (Amazon) |
-| `sync_rooms_from_ha_areas` | Alexa (appartenenza ADD/REMOVE) | sì | sì | **sì** | — | no | no | ri-sync manuale (non verificato auto) | no |
+| `sync_rooms_from_ha_areas` | Alexa (appartenenza ADD/REMOVE) | sì | sì | **sì** | — | no | no | ripristino manuale | no |
 | `apply_ha_area_suggestions` | **HA** (area entità) | sì | sì | **sì** | — | no | no | `rollback_apply_report` | no |
 | `apply_alexa_yaml_plan` | file `alexa.yaml` | sì | sì | **sì** | — | **opzionale** | se esiste | manuale dal backup | no |
 | `apply_policy` | file `ignore.yaml` | sì | sì | **sì** | — | **opzionale** | se esiste | manuale dal backup | no |
 | `apply_semantic_policy` | file `semantic_devices.yaml` | sì | sì | **sì** | — | **no** | se esiste | manuale dal backup | no |
 | `apply_repair_plan` | Alexa o HA | sì | sì | **sì** | — | vedi nota | secondo l'azione | solo azioni reversibili | eliminazioni |
-| `apply_autofix_plan` | Alexa (rename/gruppi; delete gruppi se `allow_delete_groups`) | sì | sì | **sì** | — | no | no | `rollback_apply_report` (reversibili) | solo delete |
-| `rollback_apply_report` | Alexa/HA (azioni inverse) | sì | sì | **no** | forzato dry-run | no | no | n/a (è il ripristino) | non ricrea delete |
+| `apply_autofix_plan` | Alexa (gruppi eliminabili se `allow_delete_groups`) | sì | sì | **sì** | — | no | no | `rollback_apply_report` (reversibili) | solo eliminazioni |
+| `rollback_apply_report` | Alexa/HA (azioni inverse) | sì | sì | **no** | forzato dry-run | no | no | n/a (è il ripristino) | non ricrea voci eliminate |
 | `rename_endpoint` | Alexa (nome) | sì | sì | **no** | `EXECUTE` | no | no | azione inversa | no |
 | `rename_group` | Alexa (nome) | sì | sì | **no** | `EXECUTE` | no | no | azione inversa | no |
 | `add_endpoint_to_group` | Alexa (appartenenza) | sì | sì | **no** | `EXECUTE` | no | no | azione inversa (remove) | no |
 | `remove_endpoint_from_group` | Alexa (appartenenza) | sì | sì | **no** | `EXECUTE` | no | no | azione inversa (add) | no |
-| `delete_group` | Alexa (elimina gruppo) | sì | sì | **sì** | — | no | no | **no** | **sì (da ASM)** |
+| `delete_group` | Alexa (gruppo vuoto, nome attuale esatto richiesto) | sì | sì | **sì** | — | no | no | **no** | **sì (da ASM)** |
 | `delete_endpoint` | Alexa (richiede il nome attuale esatto per eliminare il dispositivo) | sì | sì | **sì** | — | no | no | **no** | **sì (da ASM)** |
 | `prune_reports` | file di report | sì | sì | **sì** | — | no | no | **no** | **sì** |
 

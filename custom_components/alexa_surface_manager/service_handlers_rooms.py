@@ -18,7 +18,7 @@ from typing import Any, Callable
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 
-from .client import public_endpoint
+from .client import normalize_group_name, public_endpoint
 from .const import (
     CONF_IGNORE_PATH,
     DEFAULT_ROOM_SYNC_DOMAINS,
@@ -163,23 +163,113 @@ def device_area_destination_conflict(
     return None
 
 
+def groups_by_room_name(groups: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Keep every matching group. The chosen selector must use its observed spelling."""
+    result = defaultdict(list)
+    for group in groups:
+        if isinstance(group, dict):
+            name = normalize_group_name(str(group.get("name") or ""))
+            if name:
+                result[name].append(group)
+    return result
+
+
+def areas_by_room_name(areas: list[Any], room_for_area: Callable) -> dict[str, dict[str, Any]]:
+    """A normalized room name may map to several distinct HA area identities."""
+    result = defaultdict(dict)
+    for area in areas:
+        area_name = _area_value(area, "name")
+        area_id = _area_value(area, "area_id") or _area_value(area, "id")
+        if area_name and area_id:
+            name = normalize_group_name(str(room_for_area(str(area_name)) or ""))
+            if name:
+                result[name][str(area_id)] = area
+    return result
+
+
 def matching_ha_area_candidates(
     hass: HomeAssistant, ctx: RoomsHandlerContext, area_registry: Any, group_names: list[Any]
 ) -> list[Any]:
     """Keep every area identity matching the normalized Alexa room names."""
-    def normalized(value: Any) -> str:
-        return " ".join(str(value or "").split()).casefold()
-
-    names = {normalized(name) for name in group_names if normalized(name)}
+    areas = areas_by_room_name(
+        ctx.registry_values(area_registry, "areas", "async_list_areas"),
+        lambda name: ctx.alexa_room_name_for_area(hass, name),
+    )
     candidates = {}
-    for area in ctx.registry_values(area_registry, "areas", "async_list_areas"):
-        area_name = ctx.registry_value(area, "name")
-        area_id = ctx.area_id(area)
-        if area_name and area_id:
-            alexa_name = ctx.alexa_room_name_for_area(hass, str(area_name))
-            if normalized(alexa_name) in names:
-                candidates[str(area_id)] = area
+    for name in group_names:
+        candidates.update(areas.get(normalize_group_name(str(name or "")), {}))
     return [candidates[key] for key in sorted(candidates)]
+
+
+def conflicting_room_repairs(findings: dict[str, Any], sections: set[str]) -> set[str]:
+    """Find selected entities with opposing HA and Alexa repair proposals."""
+    def proposed_entities(section: str) -> set[str]:
+        rows = findings.get(section)
+        if section not in sections or not isinstance(rows, list):
+            return set()
+        return {
+            row["entity_id"] for row in rows
+            if isinstance(row, dict) and isinstance(row.get("entity_id"), str) and row.get("suggested_actions")
+        }
+
+    return proposed_entities("room_membership") & proposed_entities("ha_area_suggestions")
+
+
+def repair_room_selectors(
+    inventory: dict[str, Any], section: str, row: dict[str, Any], data: dict[str, Any], *, remove: bool
+) -> tuple[str, str | None]:
+    """Reconstruct exact private selectors from a reviewed, masked proposal."""
+    expected = row.get("endpoint") or {}
+    entity_id = data.get("entity_id")
+    endpoints = [
+        item for item in inventory["endpoints"]
+        if item.get("entity_id") == entity_id and item.get("manufacturer") == expected.get("manufacturer")
+    ]
+    if (not entity_id or expected.get("entity_id") != entity_id or not expected.get("endpoint_id_masked")
+            or len(endpoints) != 1 or endpoints[0].get("endpoint_id_masked") != expected["endpoint_id_masked"]
+            or not endpoints[0].get("endpoint_id")):
+        raise ValueError("repair_endpoint_changed")
+    endpoint_id = endpoints[0]["endpoint_id"]
+    if section == "orphan_home_assistant_endpoints":
+        return endpoint_id, None
+
+    memberships = {member.get("group_id") for member in inventory["members"] if member.get("member_id") == endpoint_id}
+    if section == "ha_area_suggestions":
+        current = [group for group in inventory["groups"] if group.get("group_id") in memberships]
+        masks = sorted(str(group.get("group_id_masked") or "") for group in current)
+        names = sorted((str(group.get("name") or "") for group in current), key=str.casefold)
+        if (not masks or not all(masks) or len(masks) != len(memberships)
+                or masks != row.get("group_ids_masked") or names != row.get("alexa_groups")):
+            raise ValueError("repair_room_membership_changed")
+        return endpoint_id, None
+
+    groups = groups_by_room_name(inventory["groups"])
+
+    def unique_group_id(reviewed: dict[str, Any]) -> str:
+        name = reviewed.get("name")
+        matches = groups.get(normalize_group_name(str(name or "")), [])
+        if (len(matches) != 1 or matches[0].get("name") != name or not reviewed.get("group_id_masked")
+                or matches[0].get("group_id_masked") != reviewed["group_id_masked"] or not matches[0].get("group_id")):
+            raise ValueError("repair_group_changed")
+        return matches[0]["group_id"]
+
+    destination = row.get("desired_group") or {}
+    destination_id = unique_group_id(destination)
+    if not remove:
+        if data.get("group_name") != destination["name"] or destination_id in memberships:
+            raise ValueError("repair_room_membership_changed")
+        if any(unique_group_id(source) not in memberships for source in row.get("wrong_groups") or []):
+            raise ValueError("repair_room_membership_changed")
+        return endpoint_id, destination_id
+    sources = [group for group in row.get("wrong_groups") or [] if group.get("name") == data.get("group_name")]
+    if destination_id not in memberships:
+        raise ValueError("target_group_membership_not_verified")
+    if len(sources) != 1:
+        raise ValueError("repair_group_changed")
+    source_id = unique_group_id(sources[0])
+    if source_id == destination_id or source_id not in memberships:
+        raise ValueError("repair_room_membership_changed")
+    return endpoint_id, source_id
 
 
 async def audit_alexa_to_ha(hass: HomeAssistant, ctx: RoomsHandlerContext, call: ServiceCall) -> None:

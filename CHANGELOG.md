@@ -1,9 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.1 · 2026-12-15
 
-The first beta candidate uses manifest version `0.1.0-beta.1`. No release
-has been published.
+First public beta for manual installation. Use a single Alexa Media Player
+account and review every proposed change.
+
+### Composite lights and room safety
+
+- Check the relay and bulb together after a command. Report partial
+  shutdown if the bulb cannot be reached. Check the advertised modes
+  and white temperature range before sending a Matter command.
+- Warn about missing helper scripts. Verified templates use the bulb's
+  temperature limits when available.
+- Treat ambiguous room names and conflicting area corrections as unsafe.
+  Regenerate previous repair plans and select the intended direction.
+- Refresh the Italian guides and include local integration icons.
 
 ### Included
 

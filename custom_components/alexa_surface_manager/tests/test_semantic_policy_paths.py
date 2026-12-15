@@ -108,6 +108,29 @@ class SemanticPolicyPathTest(unittest.TestCase):
         self.assertEqual(infer({"supported_color_modes": ["xy", "color_temp"]}),
                          ["brightness", "color_temperature", "color"])
 
+    def test_script_plan_reports_only_selected_missing_services_without_calling_them(self):
+        seen = []
+        def has_service(domain, service):
+            seen.append((domain, service))
+            return service != "matter_shelly_master_set_level"
+        self.hass.services.has_service = has_service
+        self.hass.states = SimpleNamespace(get=lambda entity: SimpleNamespace(attributes={}))
+        args = dict(master_entity="light.fixture_master", power_entity="switch.relay",
+                    feature_entity="light.bulb", supported_features=["brightness"])
+        self._run(fa.SERVICE_BUILD_MASTER_FEATURE_CREATE_PLAN, **args)
+        report = self.hass.data[fa.DOMAIN]["last_master_feature_create_plan"]
+        row = report["rows"][0]
+        self.assertEqual(report["status"], "preview")
+        self.assertEqual(seen, [tuple(name.split(".")) for name in row["required_scripts"]])
+        self.assertEqual(report["counts"]["warnings"], 1)
+        self.assertIn("script.matter_shelly_master_set_level", row["warnings"][0])
+        seen.clear()
+        self.hass._entity_registry = SimpleNamespace(async_get=lambda _: SimpleNamespace(platform="matter"))
+        self._run(fa.SERVICE_BUILD_MASTER_FEATURE_CREATE_PLAN, verified_matter=True, **args)
+        self.assertEqual(seen, [])
+        self.assertEqual(self.hass.data[fa.DOMAIN]["last_master_feature_create_plan"]["counts"]["warnings"], 0)
+        self.assertEqual(self.client.fetch_calls, 0)
+
     def test_service_form_does_not_prepopulate_a_policy_override(self) -> None:
         metadata = yaml.safe_load((Path(fa.__file__).parent / "services.yaml").read_text(encoding="utf-8"))
         for service in SEMANTIC_SCHEMAS:

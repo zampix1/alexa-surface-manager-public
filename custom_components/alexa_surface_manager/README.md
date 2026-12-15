@@ -8,20 +8,22 @@ smart-home state with the private Alexa app APIs.
 > The internal domain was renamed from the historical private-beta domain in
 > R2-B1 (repository-wide, before any public release); it is now frozen.
 
-Long-term direction: bivalent Alexa orchestration. The integration can work
-with an existing AASKA/HAASKA Smart Home skill and `alexa.yaml`, while evolving
-toward an independent Smart Home skill backend with the same policy/UI layer.
+The integration can work with an existing AASKA/HAASKA Smart Home skill and
+`alexa.yaml`. It reuses one Alexa Media Player account. A skill is optional for
+inventory and room analysis.
 Component changes are tracked in `custom_components/alexa_surface_manager/CHANGELOG.md`.
 See the repository README and `docs/INSTALLATION_CONTRACT.md` for setup.
 
 The integration exposes a config flow with explicit option labels for report
 output and Alexa room-name normalization.
 
-The Home Assistant panel uses workflow views instead of one continuous report:
-Rooms, YAML, Native and Actions expose a five-item priority list, per-item
-expandable diagnostics and collapsed full reports for deeper inspection.
+Start with **Panoramica** and open **Risolvi** to review one issue or device.
+Use **Strumenti avanzati** for the service catalog. For room corrections,
+decide whether the Home Assistant area or Alexa group is authoritative.
+Regenerate older repair plans before applying them. A transfer requires
+verification of the destination before removing the source membership.
 
-Current MVP:
+## Service reference
 
 - `alexa_surface_manager.refresh_inventory`
 - `alexa_surface_manager.check_alexa_session`
@@ -322,9 +324,9 @@ Options:
   keys are `allowed_external_room_*` and `review_external_room_*` for `names`,
   `manufacturers`, `categories` and `capabilities`.
 
-All write/delete services are dry-run by default and write a JSON report under
-`/config/alexa_surface_manager`. They also emit a `alexa_surface_manager_report` event with the report
-path.
+Review the preview before executing a change. Reports are written under
+`/config/alexa_surface_manager` by default. Keep them private. The internal
+light controller reports its outcome via an event.
 
 This integration reuses the existing Alexa Media Player session from
 `.storage/core.config_entries`; it does not implement a standalone Amazon login.

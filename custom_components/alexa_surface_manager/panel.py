@@ -398,7 +398,7 @@ def _async_register_sidebar_panel(hass: HomeAssistant) -> None:
         hass,
         component_name="iframe",
         sidebar_title="Alexa Surface Manager",
-        sidebar_icon="mdi:robot-angry",
+        sidebar_icon="mdi:home-automation",
         frontend_url_path="alexa-surface-manager",
         config={"url": "/api/alexa_surface_manager/panel"},
         require_admin=True,

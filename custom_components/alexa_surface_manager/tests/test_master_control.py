@@ -63,6 +63,85 @@ class MasterControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(port.reads), 2)
         self.assertEqual([call[:2] for call in port.calls], [("switch", "turn_on"), ("light", "turn_on")])
 
+    async def test_relay_on_without_feedback_stops_before_read_or_bulb_command(self):
+        port = Port()
+        async def call(domain, service, data):
+            port.calls.append((domain, service, data))
+        port.call = call
+        with self.assertRaises(MasterControlError) as caught:
+            await self.control(self.controller(), port)
+        self.assertEqual(caught.exception.code, "power_on_verification_failed")
+        self.assertEqual(port.calls, [("switch", "turn_on", {"entity_id": POWER})])
+        self.assertFalse(port.reads)
+
+    async def test_power_drop_during_startup_stops_before_bulb_command(self):
+        port = Port()
+        port.after_read = lambda kind: port.states[POWER].update(state="off")
+        with self.assertRaises(MasterControlError) as caught:
+            await self.control(self.controller(), port)
+        self.assertEqual(caught.exception.code, "power_on_verification_failed")
+        self.assertEqual(port.calls, [("switch", "turn_on", {"entity_id": POWER})])
+        self.assertEqual(port.reads, [(BULB, "ready")])
+
+    async def test_unavailable_bulb_needs_fresh_read_and_ha_recovery_even_with_relay_on(self):
+        port = Port("on")
+        port.states[BULB]["state"] = "unavailable"
+        def publish(kind):
+            if len(port.reads) == 2:
+                port.states[BULB]["state"] = "on"
+        port.after_read = publish
+        result = await self.control(self.controller(readiness_timeout=.25), port)
+        self.assertTrue(result["readiness_verified"])
+        self.assertEqual(port.reads, [(BULB, "ready")] * 2)
+        self.assertEqual(port.calls, [("light", "turn_on", {"entity_id": BULB})])
+
+    async def test_unavailable_bulb_without_ha_recovery_receives_no_command(self):
+        port = Port("on")
+        port.states[BULB]["state"] = "unavailable"
+        with self.assertRaises(MasterControlError) as caught:
+            await self.control(self.controller(), port)
+        self.assertEqual(caught.exception.code, "readiness_timeout")
+        self.assertFalse(port.calls)
+        self.assertTrue(port.reads)
+
+    async def test_unavailable_bulb_off_reports_only_verified_relay_cut(self):
+        port = Port("on")
+        port.states[BULB]["state"] = "unavailable"
+        result = await self.control(self.controller(), port, "turn_off")
+        self.assertEqual(result["status"], "power_only_off")
+        self.assertEqual(result["warnings"][0]["code"], "bulb_unavailable")
+        self.assertEqual(port.calls, [("switch", "turn_off", {"entity_id": POWER})])
+        self.assertEqual(port.states[POWER]["state"], "off")
+
+    async def test_combined_rgb_and_level_require_one_consistent_final_state(self):
+        cases = (("relay", "power_on_verification_failed"), ("bulb", "on_verification_failed"),
+                 ("color", "color_verification_failed"), ("ok", None))
+        for change, code in cases:
+            with self.subTest(change=change):
+                port = Port("on")
+                def publish(kind):
+                    if kind == "color":
+                        port.states[BULB]["attributes"].update(hs_color=[240, 100])
+                        return
+                    port.states[BULB]["attributes"].update(brightness=123)
+                    if change == "relay":
+                        port.states[POWER]["state"] = "off"
+                    if change == "bulb":
+                        port.states[BULB]["state"] = "off"
+                    if change == "color":
+                        port.states[BULB]["attributes"].update(color_mode="color_temp")
+                port.after_read = publish
+                payload = {"rgb_color": [0, 0, 255], "brightness": 123}
+                if code:
+                    with self.assertRaises(MasterControlError) as caught:
+                        await self.control(self.controller(), port, payload=payload)
+                    self.assertEqual(caught.exception.code, code)
+                else:
+                    result = await self.control(self.controller(), port, payload=payload)
+                    self.assertEqual(result["status"], "on")
+                self.assertEqual(port.calls, [("light", "turn_on", {"entity_id": BULB, **payload})])
+                self.assertEqual(port.reads, [(BULB, "color"), (BULB, "level")])
+
     async def test_readiness_deadline_never_sends_bulb_command(self):
         port = Port()
         async def read(entity, kind):

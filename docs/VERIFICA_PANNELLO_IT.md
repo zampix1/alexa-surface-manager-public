@@ -4,6 +4,22 @@
 dati sintetici. Le fasi 11–14H includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
 
+## Fase 15
+
+Con Chrome a 1366 e 380 pixel abbiamo aperto tutte le nove viste senza
+scorrimento orizzontale della pagina. Su ognuna delle due larghezze il
+catalogo ha mostrato 61 schede per 59 servizi. Dei 54 pulsanti di scheda,
+50 hanno inviato la richiesta simulata prevista. Gli altri quattro hanno
+richiesto dati o una selezione preliminare per discovery, piano di regole,
+luce composta e ripristino. Verificati anche cinque comandi rapidi.
+Nessun invio ha richiesto una scrittura. Il controller interno della luce
+composta completa il totale di 60 servizi.
+
+Il wizard e la coda hanno superato le prove separate alle due larghezze,
+inclusi dati incompleti, annullamento, conflitto dopo l’anteprima e lettura
+parziale. Il [collaudo della beta](MATRICE_SERVIZI_14A_IT.md#beta-1)
+distingue le simulazioni dalle letture autenticate.
+
 ## Fase 14H
 
 ### Trovare e distinguere gli omonimi

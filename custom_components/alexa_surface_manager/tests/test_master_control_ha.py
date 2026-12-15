@@ -10,6 +10,9 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
+from jinja2.nativetypes import NativeEnvironment
+import yaml
+
 from test_c3_confirm_gating import fa
 
 bridge = importlib.import_module("alexa_surface_manager.master_control_ha")
@@ -132,6 +135,17 @@ class MasterMatterPortTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(node.values, {})
             self.assertEqual(client.events, [])
 
+    async def test_active_color_mode_requires_its_own_complete_values(self):
+        for mode, kelvin_mireds in ((1, 370), (2, None)):
+            port, client, node, _ = resolved_port()
+            client.read_attribute.return_value = {
+                "1/768/8": mode, "1/768/7": kelvin_mireds, "1/768/0": 0, "1/768/1": 254,
+            }
+            with self.subTest(mode=mode), self.assertRaises(bridge.MasterBoundaryError):
+                await port.read(FEATURE, "color")
+            self.assertEqual(node.values, {})
+            self.assertEqual(client.events, [])
+
     async def test_typed_bounds_reject_bad_color_without_partial_publication(self):
         valid = {"1/768/0": 0, "1/768/1": 254, "1/768/7": 370, "1/768/8": 0}
         for path, value in (("1/768/0", True), ("1/768/1", 255),
@@ -173,6 +187,79 @@ class MasterControlHandlerTest(unittest.IsolatedAsyncioTestCase):
                 "operation": "turn_on", "execute": True, "confirm": True, **changes}
         hass = NS(data={}, bus=NS(async_fire=Mock()), states=NS(get=lambda entity: NS(state="on")))
         return hass, NS(data=data, context="fixture-context")
+
+    async def test_generated_actions_use_generated_policy_and_actual_controller_with_simulated_matter(self):
+        schemas = importlib.import_module("alexa_surface_manager.service_schemas")
+        snippets = fa._master_feature_create_plan_report(
+            name="Fixture", master_entity=MASTER, power_entity=POWER, feature_entity=FEATURE,
+            area="", supported_features=["brightness", "color", "color_temperature"],
+            inferred_supported_features=[], entity_exists={}, package_path="packages/example.yaml",
+            yaml_path="alexa.yaml", semantic_policy_path="semantic_devices.yaml", display_category="LIGHT",
+            verified_matter=True, feature_platform="matter",
+        )["rows"][0]["snippets"]
+        light = yaml.safe_load(snippets["package_yaml"])["template"][0]["light"][0]
+        port, client, node, hass = resolved_port()
+        attrs = {"supported_color_modes": ["hs", "color_temp"]}
+        states = {POWER: NS(state="off", attributes={}), MASTER: NS(state="off", attributes={}),
+                  FEATURE: NS(state="unavailable", attributes=attrs)}
+        hass.states.get = states.get
+        hass.bus = NS(async_fire=Mock())
+        hass.data = {fa.DOMAIN: {"output_dir": "fixture"}}
+        hass.async_add_executor_job = AsyncMock(side_effect=lambda fn: fn())
+        commands = []
+
+        async def command(domain, service, data, *, blocking, context):
+            self.assertTrue(blocking)
+            self.assertEqual(context, "fixture-context")
+            commands.append((domain, service, data))
+            states[data["entity_id"]].state = "on" if service == "turn_on" else "off"
+
+        def publish(event, data, node_id, attribute_path):
+            if attribute_path == "1/6/0":
+                states[FEATURE].state = "on" if data else "off"
+            if attribute_path == "1/768/8" and data == 0:
+                attrs.update(color_mode="hs", hs_color=[node.values["1/768/0"], node.values["1/768/1"] * 100 / 254])
+            if attribute_path == "1/768/8" and data == 2:
+                attrs.update(color_mode="color_temp", color_temp_kelvin=round(1000000 / node.values["1/768/7"]))
+            if attribute_path == "1/8/0":
+                attrs.update(brightness=data)
+
+        hass.services.async_call.side_effect = command
+        client._signal_event = publish
+        client.read_attribute.side_effect = [
+            {"1/6/0": False},
+            {"1/768/8": 0, "1/768/0": 0, "1/768/1": 254, "1/768/7": None},
+            {"1/6/0": True, "1/8/0": 123},
+            {"1/768/8": 2, "1/768/0": 0, "1/768/1": 254, "1/768/7": 286},
+        ]
+        env = NativeEnvironment()
+        with tempfile.TemporaryDirectory() as root, patch.object(bridge, "HAMasterPort", return_value=port):
+            hass.config = NS(config_dir=root)
+            directory = Path(root) / "fixture"
+            directory.mkdir()
+            (directory / "semantic_devices.yaml").write_text(snippets["semantic_policy_yaml"], encoding="utf-8")
+            for name, inputs, status in (
+                ("set_rgb", {"r": 255, "g": 0, "b": 0, "brightness": 123}, "on"),
+                ("set_temperature", {"color_temp_kelvin": 3500, "brightness": None}, "on"),
+                ("turn_off", {}, "off"),
+            ):
+                def render(value):
+                    if isinstance(value, list):
+                        return [render(item) for item in value]
+                    return env.from_string(value).render(**inputs) if isinstance(value, str) else value
+                data = schemas.CONTROL_MASTER_LIGHT_SCHEMA({k: render(v) for k, v in light[name][0]["data"].items()})
+                await bridge.handle_control_master_light(hass, NS(data=data, context="fixture-context"))
+                event = hass.bus.async_fire.call_args.args[1]
+                self.assertEqual(event["status"], status)
+                self.assertEqual(event["refreshed"], status == "on")
+        self.assertEqual(client.read_attribute.await_count, 4)
+        self.assertEqual(commands, [
+            ("switch", "turn_on", {"entity_id": POWER}),
+            ("light", "turn_on", {"entity_id": FEATURE, "rgb_color": [255, 0, 0], "brightness": 123}),
+            ("light", "turn_on", {"entity_id": FEATURE, "color_temp_kelvin": 3500}),
+            ("light", "turn_off", {"entity_id": FEATURE}),
+            ("switch", "turn_off", {"entity_id": POWER}),
+        ])
 
     async def test_policy_setup_errors_are_actionable_and_do_not_leak_file_contents(self):
         hass, call = self.make(execute=False, confirm=False)
@@ -240,6 +327,51 @@ class MasterControlHandlerTest(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(bridge.HomeAssistantError):
                     await bridge.handle_control_master_light(hass, call)
                 port.assert_not_called()
+
+    async def test_known_incompatible_modes_and_kelvin_bounds_block_preview_and_execution(self):
+        cases = (
+            (["onoff"], {"brightness": 80}, "unsupported_light_feature"),
+            (["color_temp"], {"rgb_color": [0, 0, 255]}, "unsupported_light_feature"),
+            (["color_temp"], {"hs_color": [210, 80]}, "unsupported_light_feature"),
+            (["xy"], {"color_temp_kelvin": 3000}, "unsupported_light_feature"),
+            (["color_temp"], {"color_temp_kelvin": 1800}, "temperature_out_of_range"),
+            (["color_temp"], {"color_temp_kelvin": 6000}, "temperature_out_of_range"),
+        )
+        declared = {"supported_features": ["brightness", "color", "color_temperature"]}
+        for execute in (True, False):
+            for modes, payload, expected in cases:
+                hass, call = self.make(execute=execute, **payload)
+                attrs = {"supported_color_modes": modes, "min_color_temp_kelvin": 2200,
+                         "max_color_temp_kelvin": 5000}
+                hass.states.get = lambda entity: NS(state="on", attributes=attrs if entity == FEATURE else {})
+                with self.subTest(execute=execute, payload=payload), patch.object(
+                    bridge, "_binding_from_policy", new=AsyncMock(return_value=declared)
+                ), patch.object(bridge, "HAMasterPort"), patch.object(bridge, "MasterController") as controller:
+                    with self.assertRaises(bridge.ServiceValidationError):
+                        await bridge.handle_control_master_light(hass, call)
+                    self.assertEqual(hass.bus.async_fire.call_args.args[1]["error"], expected)
+                    controller.assert_not_called()
+
+    async def test_preview_accepts_convertible_colors_rounding_and_unknown_capabilities(self):
+        cases = (
+            (["xy"], {"hs_color": [180, 90], "brightness": 80}),
+            (["hs"], {"rgb_color": [255, 0, 0]}),
+            (["rgb"], {"hs_color": [0, 100]}),
+            (["color_temp"], {"color_temp_kelvin": 6535}),
+            ([], {"rgb_color": [255, 0, 0]}),
+            (["unknown"], {"hs_color": [0, 100]}),
+        )
+        declared = {"supported_features": ["brightness", "color", "color_temperature"]}
+        for modes, payload in cases:
+            hass, call = self.make(execute=False, **payload)
+            attrs = {"supported_color_modes": modes, "max_color_temp_kelvin": 6500}
+            hass.states.get = lambda entity: NS(state="off", attributes=attrs if entity == FEATURE else {})
+            with self.subTest(modes=modes), patch.object(
+                bridge, "_binding_from_policy", new=AsyncMock(return_value=declared)
+            ), patch.object(bridge, "HAMasterPort"), patch.object(bridge, "MasterController") as controller:
+                await bridge.handle_control_master_light(hass, call)
+                self.assertEqual(hass.bus.async_fire.call_args.args[1]["status"], "preview")
+                controller.assert_not_called()
 
     async def test_singleton_controller_and_outcome_warning_are_preserved(self):
         hass, call = self.make(operation="turn_off")

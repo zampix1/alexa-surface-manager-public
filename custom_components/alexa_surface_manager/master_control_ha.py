@@ -40,11 +40,48 @@ _SETUP_ERRORS = {
         "Questo requisito vale anche per l'anteprima."
     ),
     "matter_client_unavailable": "Verifica che l'integrazione Matter e il suo server siano disponibili.",
+    "unsupported_light_feature": (
+        "La lampadina non dichiara la funzione richiesta. Controlla le modalità colore in Home Assistant."
+    ),
+    "temperature_out_of_range": "Scegli una temperatura entro i limiti in kelvin dichiarati dalla lampadina.",
 }
 
 
 class MasterBoundaryError(ValueError):
     """Fixed, public-safe boundary code; SDK exceptions never use this type."""
+
+
+def declared_light_features(attrs: dict[str, Any]) -> set[str] | None:
+    """Only rule out commands when HA provides an unambiguous set of modes."""
+    raw = attrs.get("supported_color_modes")
+    if not isinstance(raw, (list, tuple, set, frozenset)) or not raw:
+        return None
+    modes = {str(mode).strip().casefold() for mode in raw}
+    color = {"hs", "xy", "rgb", "rgbw", "rgbww"}
+    if modes - color - {"onoff", "brightness", "white", "color_temp"}:
+        return None
+    features = set()
+    if modes - {"onoff"}:
+        features.add("brightness")
+    if "color_temp" in modes:
+        features.add("color_temperature")
+    if modes & color:
+        features.add("color")
+    return features
+
+
+def _check_light_capabilities(attrs: dict[str, Any], required: set[str], kelvin: int | None) -> None:
+    available = declared_light_features(attrs)
+    if available is not None and required - available:
+        raise MasterBoundaryError("unsupported_light_feature")
+    if kelvin is None:
+        return
+    # Allow the same rounding margin as the mired-to-kelvin readback.
+    low, high = attrs.get("min_color_temp_kelvin"), attrs.get("max_color_temp_kelvin")
+    tolerance = max(50, kelvin // 100)
+    if ((type(low) is int and low > 0 and kelvin < low - tolerance)
+            or (type(high) is int and high > 0 and kelvin > high + tolerance)):
+        raise MasterBoundaryError("temperature_out_of_range")
 
 
 def color_read_paths(modes: set[str]) -> tuple[str, ...]:
@@ -97,6 +134,10 @@ def validate_read_snapshot(values: Any, paths: list[str]) -> dict[str, Any]:
         elif suffix == "768/8":
             if isinstance(value, bool) or not isinstance(value, int) or value not in {0, 1, 2}:
                 raise MasterBoundaryError("invalid_matter_color_mode")
+            endpoint = path.split("/", 1)[0]
+            active = {0: (0, 1), 1: (3, 4), 2: (7,)}[value]
+            if any(result.get(f"{endpoint}/768/{attribute}") is None for attribute in active):
+                raise MasterBoundaryError("incomplete_matter_read")
         elif suffix == "768/7":
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 65279):
                 raise MasterBoundaryError("invalid_matter_temperature")
@@ -232,6 +273,9 @@ async def handle_control_master_light(hass: Any, call: Any) -> None:
         if data["operation"] == "turn_off" and payload:
             raise MasterBoundaryError("turn_off_does_not_accept_light_parameters")
         port = HAMasterPort(hass, call.context, data["feature_entity"])
+        if required_features:
+            attrs = dict(hass.states.get(data["feature_entity"]).attributes)
+            _check_light_capabilities(attrs, required_features, payload.get("color_temp_kelvin"))
         if not data.get("execute"):
             hass.bus.async_fire(EVENT_MASTER_CONTROL, {**summary, "status": "preview", "binding_verified": True})
             return

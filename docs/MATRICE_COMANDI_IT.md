@@ -3,7 +3,9 @@
 [Metodo, problemi riprodotti e correzioni suggerite](VERIFICA_PANNELLO_IT.md)
 
 Per le chiamate dirette di Home Assistant consulta la
-[matrice dei 60 servizi aggiornata alla fase 14H](MATRICE_SERVIZI_14A_IT.md).
+[matrice dei 60 servizi aggiornata alla beta 1](MATRICE_SERVIZI_14A_IT.md).
+La [verifica finale](VERIFICA_PANNELLO_IT.md#fase-15) copre entrambe le
+larghezze dello schermo, il wizard e i comandi che richiedono altri dati.
 La [prova 14H](VERIFICA_PANNELLO_IT.md#fase-14h) copre **Precedenti**,
 **Successivi**, ricerca per ID, nome, alias, produttore e stanza, filtro
 **Solo nomi duplicati** e ricerca gruppi. I filtri agiscono nel browser.

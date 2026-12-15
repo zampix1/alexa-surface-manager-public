@@ -383,6 +383,29 @@ class OptionalSkillWorkflowTest(unittest.TestCase):
         self.run_service("build_attention_report")
         self.assertEqual(self.data["last_attention_report"]["counts"]["critical"], 0)
 
+    def test_missing_optional_yaml_preserves_retired_and_unresolved_room_evidence(self):
+        self.client.inventory.update({
+            "endpoints": [{"endpoint_id": "retired", "endpoint_id_masked": "retired-mask",
+                           "manufacturer": "Home Assistant", "entity_id": "light.retired",
+                           "name": "Former light", "capabilities": ["Alexa.PowerController"]}],
+            "groups": [{"group_id": "room", "group_id_masked": "room-mask", "name": "Example room",
+                        "member_count": 2}],
+            "members": [{"group_id": "room", "group_name": "Example room", "member_id": member_id,
+                         "member_id_masked": f"{member_id}-mask"} for member_id in ("retired", "speaker")],
+            "counts": {"endpoints": 1, "groups": 1, "members": 2},
+        })
+        report = self.run_service()
+        self.assertEqual(report["counts"]["errors"], 0, report["results"])
+        self.assertEqual(report["counts"]["optional_unavailable"], 13)
+        audit = self.data["last_alexa_to_ha_audit"]
+        self.assertEqual(audit["counts"]["ha_entity_missing"], 1)
+        self.assertEqual(audit["counts"]["unknown_members"], 1)
+        voice_report = self.data["last_voice_command_report"]
+        self.assertEqual(voice_report["counts"]["unknown_ha_targets"], 1)
+        self.assertTrue(all(not row["scope_complete"] for row in voice_report["rows"]))
+        self.assertGreater(self.data["last_attention_report"]["counts"]["critical"], 0)
+        self.assertFalse((self.config / "alexa.yaml").exists())
+
     def test_minimal_yaml_native_blocks_are_distinct_from_failed_services(self):
         (self.config / "alexa.yaml").write_text("entity_config: {}\n", encoding="utf-8")
         self.run_service()

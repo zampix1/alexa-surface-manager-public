@@ -74,29 +74,23 @@ class MasterController:
                 if operation == "turn_off":
                     await self._off(power_entity, feature_entity, port, current, outcome)
                 else:
-                    was_on = port.state(power_entity).get("state") == "on"
+                    def powered() -> bool:
+                        return port.state(power_entity).get("state") == "on"
+
+                    was_on = powered()
                     if not was_on:
                         await port.call(power_entity.split(".", 1)[0], "turn_on", {"entity_id": power_entity})
-                        current()
+                        if not await self._settled(powered, current):
+                            raise MasterControlError("power_on_verification_failed", outcome)
+                    if not was_on or port.state(feature_entity).get("state") not in {"on", "off"}:
                         await self._ready(feature_entity, port, current, outcome)
+                        if not powered():
+                            raise MasterControlError("power_on_verification_failed", outcome)
                     await port.call("light", "turn_on", {"entity_id": feature_entity, **payload})
                     current()
                     await self._sleep(0)
                     current()
-                    if port.state(feature_entity).get("state") != "on":
-                        await self._refresh(feature_entity, "ready", port, current, outcome)
-                        outcome["readiness_verified"] = True
-                        if not await self._settled(lambda: port.state(feature_entity).get("state") == "on", current):
-                            raise MasterControlError("on_verification_failed", outcome)
-                    color = any(key in payload for key in ("hs_color", "rgb_color", "color_temp_kelvin"))
-                    if color and not self._matches_color(port.state(feature_entity), payload):
-                        await self._refresh(feature_entity, "color", port, current, outcome)
-                        if not await self._settled(lambda: self._matches_color(port.state(feature_entity), payload), current):
-                            raise MasterControlError("color_verification_failed", outcome)
-                    if "brightness" in payload and not self._matches_level(port.state(feature_entity), payload):
-                        await self._refresh(feature_entity, "level", port, current, outcome)
-                        if not await self._settled(lambda: self._matches_level(port.state(feature_entity), payload), current):
-                            raise MasterControlError("level_verification_failed", outcome)
+                    await self._verify_on(power_entity, feature_entity, payload, port, current, outcome)
                     outcome["status"] = "on"
                 return outcome
         except _Superseded:
@@ -105,6 +99,29 @@ class MasterController:
             raise
         except Exception as err:
             raise MasterControlError("action_failed", outcome) from err
+
+    async def _verify_on(self, power: str, feature: str, payload: dict[str, Any],
+                         port: MasterControlPort, current, outcome: dict[str, Any]) -> None:
+        checks = [("ready", "on_verification_failed", lambda state: state.get("state") == "on")]
+        if any(key in payload for key in ("hs_color", "rgb_color", "color_temp_kelvin")):
+            checks.append(("color", "color_verification_failed", lambda state: self._matches_color(state, payload)))
+        if "brightness" in payload:
+            checks.append(("level", "level_verification_failed", lambda state: self._matches_level(state, payload)))
+        for kind, code, matches in checks:
+            if not matches(port.state(feature)):
+                await self._refresh(feature, kind, port, current, outcome)
+                if kind == "ready":
+                    outcome["readiness_verified"] = True
+                if not await self._settled(lambda: matches(port.state(feature)), current):
+                    raise MasterControlError(code, outcome)
+
+        # A later read can invalidate earlier feedback (e.g. level also reads OnOff).
+        if port.state(power).get("state") != "on":
+            raise MasterControlError("power_on_verification_failed", outcome)
+        final = port.state(feature)
+        for _, code, matches in checks:
+            if not matches(final):
+                raise MasterControlError(code, outcome)
 
     async def _ready(self, feature: str, port: MasterControlPort, current,
                      outcome: dict[str, Any]) -> None:
@@ -119,6 +136,8 @@ class MasterController:
                     raise ValueError("empty fresh read")
                 await self._sleep(0)
                 current()
+                if port.state(feature).get("state") not in {"on", "off"}:
+                    raise ValueError("feature not ready in Home Assistant")
                 outcome["readiness_verified"] = True
                 return
             except _Superseded:
@@ -164,7 +183,11 @@ class MasterController:
                    outcome: dict[str, Any]) -> None:
         failed = False
         try:
-            await asyncio.wait_for(port.call("light", "turn_off", {"entity_id": feature}), self.read_timeout)
+            if port.state(feature).get("state") == "unavailable":
+                failed = True
+                outcome["warnings"].append({"code": "bulb_unavailable", "outcome_uncertain": True})
+            else:
+                await asyncio.wait_for(port.call("light", "turn_off", {"entity_id": feature}), self.read_timeout)
         except Exception as err:
             failed = True
             outcome["warnings"].append({"code": "bulb_off_failed", "error_type": type(err).__name__,

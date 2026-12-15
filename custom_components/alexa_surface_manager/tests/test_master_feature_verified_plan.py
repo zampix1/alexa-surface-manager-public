@@ -113,8 +113,42 @@ class VerifiedMatterCreatePlanTest(unittest.TestCase):
         for action in ("turn_on", "set_temperature", "set_hs", "set_rgb"):
             expression = light[action][0]["data"]["brightness"]
             self.assertIsNone(env.from_string(expression).render())
+            self.assertIsNone(env.from_string(expression).render(brightness=None))
             self.assertEqual(env.from_string(expression).render(brightness=73), 73)
         self.assertEqual(env.from_string(light["set_level"][0]["data"]["brightness"]).render(brightness=41), 41)
+
+    def test_standard_scripts_keep_optional_level_sentinel_and_color_values(self):
+        row = self._plan()["rows"][0]
+        light = yaml.safe_load(row["snippets"]["package_yaml"])["template"][0]["light"][0]
+        env = NativeEnvironment()
+        actions = {
+            "turn_on": ({}, {}),
+            "set_hs": ({"h": 210, "s": 60}, {"hue": 210, "saturation": 60}),
+            "set_rgb": ({"r": 0, "g": 31, "b": 255}, {"red": 0, "green": 31, "blue": 255}),
+            "set_temperature": ({"color_temp": 285, "color_temp_kelvin": 3500},
+                                {"color_temp": 285, "color_temp_kelvin": 3500}),
+        }
+        for action, (inputs, expected) in actions.items():
+            data = light[action][0]["data"]
+            for variables, level in (({}, 0), ({"brightness": None}, 0), ({"brightness": 12}, 12)):
+                with self.subTest(action=action, variables=variables):
+                    for key, value in {**expected, "brightness": level}.items():
+                        self.assertEqual(env.from_string(data[key]).render(**inputs, **variables), value)
+
+    def test_verified_cct_uses_reversed_kelvin_limits_with_fallback(self):
+        row = self._plan(verified_matter=True, feature_platform="matter")["rows"][0]
+        light = yaml.safe_load(row["snippets"]["package_yaml"])["template"][0]["light"][0]
+        env = NativeEnvironment()
+        for low, high, expected in ((2200, 5000, (200, 455)), (2700, 6500, (154, 370)),
+                                    (None, None, (153, 555)), (0, 5000, (153, 555)),
+                                    (5000, 2200, (153, 555)), ("unknown", "bad", (153, 555))):
+            def attr(entity, key):
+                self.assertEqual(entity, self.data["feature_entity"])
+                return {"min_color_temp_kelvin": low, "max_color_temp_kelvin": high}[key]
+            with self.subTest(low=low, high=high):
+                limits = tuple(env.from_string(light[key]).render(state_attr=attr)
+                               for key in ("min_mireds", "max_mireds"))
+                self.assertEqual(limits, expected)
 
     def test_non_matter_and_unknown_platforms_block_without_snippets(self):
         for platform in ("", "mqtt", "zha", "template"):

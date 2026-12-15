@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
+from .client import normalize_group_name
+
 
 def build_voice_room_scopes(inventory: dict[str, Any]) -> list[dict[str, Any]]:
     """Expand child groups by identity; never turn unresolved data into an empty OK."""
@@ -33,23 +35,23 @@ def build_voice_room_scopes(inventory: dict[str, Any]) -> list[dict[str, Any]]:
             issues[group_id].add("duplicate_group_id")
             continue
         groups[group_id] = group
-        name = str(group.get("name") or "")
+        name = normalize_group_name(str(group.get("name") or ""))
         if not name:
             issues[group_id].add("missing_group_name")
-        names[name.strip().casefold()].append(group_id)
+        names[name].append(group_id)
     for group_ids in names.values():
         if len(group_ids) > 1:
             for group_id in group_ids:
                 issues[group_id].add("duplicate_group_name")
 
-    members: dict[str, list[str]] = defaultdict(list)
+    members: dict[str, dict[str, None]] = defaultdict(dict)
     for index, member in enumerate(inventory.get("members", [])):
         if not isinstance(member, dict):
             continue
         group_id = str(member.get("group_id") or "")
         group_name = str(member.get("group_name") or "")
         if group_id not in groups:
-            candidates = names.get(group_name.strip().casefold(), [])
+            candidates = names.get(normalize_group_name(group_name), [])
             if not group_id and len(candidates) == 1:
                 group_id = candidates[0]
                 issues[group_id].add("missing_membership_group_id")
@@ -61,7 +63,9 @@ def build_voice_room_scopes(inventory: dict[str, Any]) -> list[dict[str, Any]]:
                 for candidate in candidates:
                     issues[candidate].add("membership_group_not_found")
         endpoint_id = str(member.get("member_id") or "")
-        members[group_id].append(endpoint_id)
+        if endpoint_id in members[group_id]:
+            issues[group_id].add("duplicate_membership")
+        members[group_id][endpoint_id] = None
         if endpoint_id not in endpoints:
             issues[group_id].add("member_endpoint_not_found")
         if endpoint_id in duplicate_endpoints:

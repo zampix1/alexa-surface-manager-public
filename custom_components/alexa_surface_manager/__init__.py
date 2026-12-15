@@ -212,6 +212,8 @@ from .service_handlers_semantic import (
 )
 from .service_handlers_rooms import (
     RoomsHandlerContext,
+    areas_by_room_name as _areas_by_room_name,
+    groups_by_room_name as _groups_by_room_name,
     audit_alexa_to_ha as _rooms_audit_alexa_to_ha,
     build_room_sync_plan as _rooms_build_room_sync_plan,
     build_room_assignment_editor as _rooms_build_room_assignment_editor,
@@ -220,6 +222,8 @@ from .service_handlers_rooms import (
     ha_device_area_snapshot as _ha_device_area_snapshot,
     device_area_destination_conflict as _device_area_destination_conflict,
     matching_ha_area_candidates as _matching_ha_area_candidates,
+    conflicting_room_repairs as _conflicting_room_repairs,
+    repair_room_selectors as _repair_room_selectors,
     suggest_ha_areas_from_alexa as _rooms_suggest_ha_areas_from_alexa,
 )
 from .service_handlers_planning import (
@@ -2099,10 +2103,11 @@ def _homeless_triage_report(
         for member in inventory.get("members", [])
         if isinstance(member, dict) and member.get("member_id")
     }
-    alexa_room_names = {
-        str(group.get("name") or "").casefold()
+    room_groups = _groups_by_room_name(inventory.get("groups", []))
+    room_by_id = {
+        str(group["group_id"]): str(group.get("name") or "")
         for group in inventory.get("groups", [])
-        if isinstance(group, dict) and group.get("name")
+        if isinstance(group, dict) and group.get("group_id")
     }
     endpoints_by_id = {
         str(endpoint.get("endpoint_id") or ""): endpoint
@@ -2114,7 +2119,7 @@ def _homeless_triage_report(
         if not isinstance(member, dict):
             continue
         endpoint = endpoints_by_id.get(str(member.get("member_id") or ""))
-        group_name = str(member.get("group_name") or "")
+        group_name = room_by_id.get(str(member.get("group_id") or ""), "")
         if not endpoint or endpoint.get("manufacturer") != "Home Assistant" or not group_name:
             continue
         for child_entity_id in _ha_group_child_entities(
@@ -2161,6 +2166,7 @@ def _homeless_triage_report(
             desired_room = _alexa_room_name_for_area(hass, area_name)
             covered_groups = sorted(covered_child_groups.get(entity_id, set()), key=str.casefold)
 
+        destinations = room_groups.get(normalize_group_name(desired_room or ""), [])
         if ignore_reason:
             classification = "ignored"
             reason = ignore_reason
@@ -2170,13 +2176,19 @@ def _homeless_triage_report(
         elif manufacturer != "Home Assistant":
             classification = "external_roomless"
             reason = "external_endpoint_not_in_any_alexa_room"
+        elif area_source == "entity_not_found" and hass.states.get(entity_id) is None:
+            classification = "ha_entity_missing"
+            reason = "entity_id_not_found_in_ha_states"
         elif domain in helper_domains:
             classification = "global_helper_review"
             reason = "helper_domain_is_often_intentionally_roomless"
             suggested_ignore = {"key": "homeless_entities", "value": entity_id}
-        elif desired_room and desired_room.casefold() not in alexa_room_names:
+        elif desired_room and not destinations:
             classification = "missing_alexa_room_for_area"
             reason = "desired_alexa_room_not_found"
+        elif desired_room and (len(destinations) != 1 or not destinations[0].get("group_id")):
+            classification = "ambiguous_alexa_room_for_area"
+            reason = "desired_alexa_room_not_unique"
         elif desired_room:
             classification = "assign_to_room"
             reason = "ha_entity_has_area_but_alexa_endpoint_is_roomless"
@@ -2184,7 +2196,7 @@ def _homeless_triage_report(
                 {
                     "service": SERVICE_ADD_ENDPOINT_TO_GROUP,
                     "data": {
-                        "group_name": desired_room,
+                        "group_name": destinations[0]["name"],
                         "entity_id": entity_id,
                         "manufacturer": manufacturer,
                     },
@@ -2195,9 +2207,6 @@ def _homeless_triage_report(
         elif domain in sensor_domains:
             classification = "sensor_without_area"
             reason = area_source or "sensor_has_no_ha_area"
-        elif entity_id and hass.states.get(entity_id) is None:
-            classification = "ha_entity_missing"
-            reason = "entity_id_not_found_in_ha_states"
         elif not entity_id:
             classification = "missing_entity_id"
             reason = "home_assistant_endpoint_without_entity_id"
@@ -3307,10 +3316,10 @@ def _complex_device_policy_report(inventory: dict[str, Any]) -> dict[str, Any]:
 
 def _voice_surface_report(inventory: dict[str, Any], *, domains: set[str], include_external: bool) -> dict[str, Any]:
     """Build the Alexa voice-control surface by room and endpoint."""
-    endpoints_by_id = {
-        str(endpoint["endpoint_id"]): endpoint
-        for endpoint in inventory.get("endpoints", [])
-        if isinstance(endpoint, dict) and endpoint.get("endpoint_id")
+    room_by_id = {
+        str(group["group_id"]): str(group.get("name") or "")
+        for group in inventory.get("groups", [])
+        if isinstance(group, dict) and group.get("group_id")
     }
     memberships_by_endpoint: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for member in inventory.get("members", []):
@@ -3328,12 +3337,12 @@ def _voice_surface_report(inventory: dict[str, Any], *, domains: set[str], inclu
         if not isinstance(endpoint, dict):
             continue
         entity_id = endpoint.get("entity_id")
-        domain = _entity_domain(entity_id) or "external"
         manufacturer = str(endpoint.get("manufacturer") or "unknown")
         source = "home_assistant" if manufacturer == "Home Assistant" else "external"
-        if domain != "external" and domains and domain not in domains:
+        domain = (_entity_domain(entity_id) or "unknown") if source == "home_assistant" else "external"
+        if source == "home_assistant" and domains and domain not in domains:
             continue
-        if domain == "external" and not include_external:
+        if source == "external" and not include_external:
             continue
 
         memberships = memberships_by_endpoint.get(str(endpoint.get("endpoint_id") or ""), [])
@@ -3350,7 +3359,7 @@ def _voice_surface_report(inventory: dict[str, Any], *, domains: set[str], inclu
             continue
 
         for member in sorted(memberships, key=lambda row: str(row.get("group_name") or "").casefold()):
-            room = str(member.get("group_name") or "")
+            room = room_by_id.get(str(member.get("group_id") or "")) or str(member.get("group_name") or "")
             row = {
                 "room": room,
                 "endpoint": public_endpoint(endpoint),
@@ -3402,11 +3411,11 @@ def _endpoint_domain(endpoint: dict[str, Any]) -> str:
 
 
 def _endpoint_categories(endpoint: dict[str, Any]) -> set[str]:
-    return {str(category).upper() for category in endpoint.get("display_categories", [])}
+    return {str(category).upper() for category in endpoint.get("display_categories") or []}
 
 
 def _endpoint_capabilities(endpoint: dict[str, Any]) -> set[str]:
-    return {str(capability) for capability in endpoint.get("capabilities", [])}
+    return {str(capability) for capability in endpoint.get("capabilities") or []}
 
 
 def _has_capability(endpoint: dict[str, Any], capability: str) -> bool:
@@ -3435,7 +3444,9 @@ def _voice_command_matches(endpoint: dict[str, Any], command: str) -> bool:
     if command == "room_power":
         return _is_power_voice_target(endpoint) and _endpoint_domain(endpoint) in {"light", "switch", "fan", "external"}
     if command == "covers":
-        return _is_cover_voice_target(endpoint)
+        return _is_cover_voice_target(endpoint) and bool(
+            _endpoint_capabilities(endpoint) & {"Alexa.RangeController", "Alexa.ModeController"}
+        )
     if command == "color":
         return _is_light_voice_target(endpoint) and _has_capability(endpoint, "Alexa.ColorController")
     if command == "color_temperature":
@@ -3500,6 +3511,7 @@ def _voice_command_report(
     area_registry = ar.async_get(hass)
 
     room_scopes = build_voice_room_scopes(inventory)
+    selected_rooms = {normalize_group_name(name) for name in rooms}
 
     expected_ha_by_room: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for endpoint in inventory.get("endpoints", []):
@@ -3515,7 +3527,7 @@ def _voice_command_report(
         expected["_ha_area"] = area_name
         expected["_ha_area_source"] = area_source
         expected["_desired_alexa_room"] = desired_room
-        expected_ha_by_room[desired_room].append(expected)
+        expected_ha_by_room[normalize_group_name(desired_room)].append(expected)
 
     rows: list[dict[str, Any]] = []
     room_summaries: list[dict[str, Any]] = []
@@ -3526,22 +3538,20 @@ def _voice_command_report(
 
     for scope in room_scopes:
         room = scope["room"]
-        if rooms and room.casefold() not in {item.casefold() for item in rooms}:
+        if selected_rooms and normalize_group_name(room) not in selected_rooms:
             continue
-        room_endpoints = scope["endpoints"]
+        room_endpoints = [
+            endpoint for endpoint in scope["endpoints"]
+            if include_external or endpoint.get("manufacturer") == "Home Assistant"
+        ]
         scoped_expected = {
             str(endpoint.get("endpoint_id") or ""): endpoint
             for included_room in scope["included_rooms"]
-            for endpoint in expected_ha_by_room.get(included_room, [])
+            for endpoint in expected_ha_by_room.get(normalize_group_name(included_room), [])
         }
         summary_warnings: set[str] = set()
         for command in sorted(commands):
-            matched = [
-                endpoint
-                for endpoint in room_endpoints
-                if (include_external or endpoint.get("manufacturer") == "Home Assistant")
-                and _voice_command_matches(endpoint, command)
-            ]
+            matched = [endpoint for endpoint in room_endpoints if _voice_command_matches(endpoint, command)]
             matched_ids = {str(endpoint.get("endpoint_id") or "") for endpoint in matched}
             sources = {
                 "home_assistant" if endpoint.get("manufacturer") == "Home Assistant" else "external"
@@ -3582,7 +3592,8 @@ def _voice_command_report(
                 if str(endpoint.get("endpoint_id") or "") not in matched_ids
             ]
             group_overlap_endpoints = [
-                endpoint for endpoint in matched if str(endpoint.get("entity_id") or "") in group_child_entity_ids
+                endpoint for endpoint in matched if endpoint.get("manufacturer") == "Home Assistant"
+                and str(endpoint.get("entity_id") or "") in group_child_entity_ids
             ]
             covered_group_members = [
                 {"entity_id": endpoint.get("entity_id"), "group_entity_id": group_entity_id}
@@ -3626,6 +3637,11 @@ def _voice_command_report(
 
             warnings: list[str] = list(scope["warnings"])
             notes: list[str] = ["alexa_room_includes_child_groups"] if scope["is_aggregate"] else []
+            if command == "covers" and any(
+                _is_cover_voice_target(endpoint) and not _voice_command_matches(endpoint, command)
+                for endpoint in [*room_endpoints, *scoped_expected.values()]
+            ):
+                warnings.append("cover_controller_unverified")
             if missing_expected:
                 warnings.append("ha_expected_endpoint_missing_from_alexa_room")
             if external:
@@ -3729,12 +3745,7 @@ def _voice_command_report(
             rows.append(row)
             command_counts[command] += 1
 
-        room_light_targets = [
-            endpoint
-            for endpoint in room_endpoints
-            if (include_external or endpoint.get("manufacturer") == "Home Assistant")
-            and _voice_command_matches(endpoint, "lights_power")
-        ]
+        room_light_targets = [endpoint for endpoint in room_endpoints if _voice_command_matches(endpoint, "lights_power")]
         room_light_group_children = {
             child
             for endpoint in room_light_targets
@@ -3767,6 +3778,7 @@ def _voice_command_report(
     return {
         "analysis_kind": "inventory_and_ha_state_simulation",
         "physical_commands_executed": False,
+        "echo_context_verified": False,
         "commands": sorted(commands),
         "include_external": include_external,
         "counts": {
@@ -4127,6 +4139,14 @@ def _master_feature_template_snippet(
     if "brightness" in supported_features:
         light["set_level"] = action("turn_on", brightness="{{ brightness }}")
     if "color_temperature" in supported_features:
+        # A higher kelvin bound corresponds to a lower mired bound. Keep
+        # the previous pair while a powered-down lamp has no valid range.
+        limits = (
+            f"{{% set low = state_attr('{feature_entity}', 'min_color_temp_kelvin') | int(0) %}}"
+            f"{{% set high = state_attr('{feature_entity}', 'max_color_temp_kelvin') | int(0) %}}"
+        )
+        light["min_mireds"] = limits + "{{ (1000000 / high) | round(0) | int if 0 < low <= high else 153 }}"
+        light["max_mireds"] = limits + "{{ (1000000 / low) | round(0) | int if 0 < low <= high else 555 }}"
         light["set_temperature"] = action(
             "turn_on", color_temp_kelvin="{{ color_temp_kelvin | default(none) }}",
             brightness=optional_brightness,
@@ -4561,12 +4581,11 @@ def _alexa_to_ha_audit_report(
         if member_id and group_id:
             group_ids_by_endpoint[member_id].add(group_id)
 
-    area_by_alexa_name = {
-        str(_alexa_room_name_for_area(hass, str(_registry_value(area, "name")))).casefold(): area
-        for area in _registry_values(area_registry, "areas", "async_list_areas")
-        if _registry_value(area, "name")
-    }
-    real_room_names = set(area_by_alexa_name)
+    room_areas = _areas_by_room_name(
+        _registry_values(area_registry, "areas", "async_list_areas"),
+        lambda name: _alexa_room_name_for_area(hass, name),
+    )
+    room_groups = _groups_by_room_name(inventory.get("groups", []))
     group_by_id = {
         str(group["group_id"]): group
         for group in inventory.get("groups", [])
@@ -4615,8 +4634,8 @@ def _alexa_to_ha_audit_report(
         group_id = str(group.get("group_id") or "")
         group_name = str(group.get("name") or "")
         group_members = sorted(members_by_group_id.get(group_id, []), key=lambda item: str(item.get("member_name") or "").casefold())
-        is_meta_group = bool(int(group.get("child_group_count") or 0))
-        is_empty = not group_members and not is_meta_group
+        is_meta_group = bool(group.get("child_group_ids") or group.get("child_group_count"))
+        is_empty = not group_members and not group.get("member_count") and not is_meta_group
         if is_meta_group:
             meta_groups.append(public_group(group))
         if is_empty:
@@ -4624,7 +4643,10 @@ def _alexa_to_ha_audit_report(
 
         room_status_counts: dict[str, int] = defaultdict(int)
         room_rows: list[dict[str, Any]] = []
-        group_area = area_by_alexa_name.get(group_name.casefold())
+        room_key = normalize_group_name(group_name)
+        unique_group = bool(group_id) and len(room_groups.get(room_key, [])) == 1
+        candidates = room_areas.get(room_key, {})
+        group_area = next(iter(candidates.values())) if len(candidates) == 1 else None
         group_area_name = str(_registry_value(group_area, "name") or "") if group_area is not None else ""
         for member in group_members:
             member_id = str(member.get("member_id") or "")
@@ -4681,7 +4703,7 @@ def _alexa_to_ha_audit_report(
                     continue
                 external_policy, external_reason = _external_room_policy(endpoint, ignore_policy)
                 suggested_actions = []
-                if external_policy == "review" and group_name.casefold() in real_room_names:
+                if external_policy == "review" and unique_group and group_area is not None:
                     suggested_actions = [
                         {
                             "service": SERVICE_REMOVE_ENDPOINT_FROM_GROUP,
@@ -4719,9 +4741,24 @@ def _alexa_to_ha_audit_report(
             if area_source == "entity_not_found" and entity_id and hass.states.get(str(entity_id)) is not None:
                 area_source = "entity_not_in_registry"
             desired_room_name = _alexa_room_name_for_area(hass, area_name)
-            is_in_desired_room = bool(desired_room_name and desired_room_name.casefold() == group_name.casefold())
+            desired_key = normalize_group_name(desired_room_name or "")
+            is_in_desired_room = bool(desired_key and desired_key == room_key)
+            destinations = room_groups.get(desired_key, [])
             suggested_actions: list[dict[str, Any]] = []
-            if desired_room_name and not is_in_desired_room:
+            if (desired_room_name and not is_in_desired_room and unique_group
+                    and len(destinations) == 1 and destinations[0].get("group_id")):
+                destination = destinations[0]
+                if str(destination["group_id"]) not in endpoint_group_ids:
+                    suggested_actions.append(
+                        {
+                            "service": SERVICE_ADD_ENDPOINT_TO_GROUP,
+                            "data": {
+                                "group_name": destination["name"],
+                                "entity_id": entity_id,
+                                "manufacturer": endpoint_manufacturer,
+                            },
+                        }
+                    )
                 suggested_actions.append(
                     {
                         "service": SERVICE_REMOVE_ENDPOINT_FROM_GROUP,
@@ -4732,22 +4769,16 @@ def _alexa_to_ha_audit_report(
                         },
                     }
                 )
-                if desired_room_name not in endpoint_group_names:
-                    suggested_actions.append(
-                        {
-                            "service": SERVICE_ADD_ENDPOINT_TO_GROUP,
-                            "data": {
-                                "group_name": desired_room_name,
-                                "entity_id": entity_id,
-                                "manufacturer": endpoint_manufacturer,
-                            },
-                        }
-                    )
             elif (
                 not area_name
                 and group_area is not None
                 and entity_id
-                and area_source != "entity_not_in_registry"
+                and area_source == "no_area"
+                and len({
+                    candidate_id
+                    for name in endpoint_group_names
+                    for candidate_id in room_areas.get(normalize_group_name(name), {})
+                }) == 1
             ):
                 suggested_actions.append(
                     {
@@ -5364,6 +5395,14 @@ def _async_register_services(hass: HomeAssistant) -> None:
         if not sections:
             sections = set(findings)
 
+        # Two directions can be valid alternatives for the same mismatch.
+        # Check the whole selection before max_actions or iteration order can pick one.
+        conflicts = _conflicting_room_repairs(findings, sections)
+        if conflicts and execute:
+            raise ServiceValidationError(
+                "Conflicting repair directions. Select either room_membership or ha_area_suggestions."
+            )
+
         entity_registry = er.async_get(hass)
         results: list[dict[str, Any]] = []
         planned = 0
@@ -5372,6 +5411,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         failed = 0
         before_inventory = await _fetch_inventory_before_execute(client, execute)
         attempted_group_creations: set[str] = set()
+        failed_room_adds: set[str] = set()
 
         async def run_action(section: str, row: dict[str, Any], action: dict[str, Any]) -> dict[str, Any]:
             service = str(action.get("service") or "")
@@ -5391,6 +5431,56 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
             if service == SERVICE_DELETE_ENDPOINT and not allow_delete:
                 return {**base, "status": "SKIPPED", "reason": "delete_not_allowed"}
+            if section in {"room_membership", "ha_area_suggestions"} and row.get("entity_id") in conflicts:
+                return {**base, "status": "SKIPPED", "reason": "conflicting_repair_directions"}
+
+            endpoint_id, group_id = data.get("endpoint_id"), data.get("group_id")
+            if section in {"orphan_home_assistant_endpoints", "room_membership", "ha_area_suggestions"}:
+                entity_id = data.get("entity_id")
+                if not entity_id or entity_id != row.get("entity_id"):
+                    return {**base, "status": "SKIPPED", "reason": "repair_endpoint_changed"}
+                if service == SERVICE_REMOVE_ENDPOINT_FROM_GROUP and entity_id in failed_room_adds:
+                    return {**base, "status": "SKIPPED", "reason": "target_group_add_failed_or_uncertain"}
+                if execute:
+                    try:
+                        inventory = await client.async_fetch_inventory()
+                    except Exception as err:  # noqa: BLE001
+                        return {**base, "status": "ERROR", "errors": [f"repair_inventory_failed:{type(err).__name__}"]}
+                    try:
+                        endpoint_id, group_id = _repair_room_selectors(
+                            inventory, section, row, data, remove=service == SERVICE_REMOVE_ENDPOINT_FROM_GROUP
+                        )
+                    except ValueError as err:
+                        return {**base, "status": "SKIPPED", "reason": str(err)}
+
+                if section == "orphan_home_assistant_endpoints":
+                    if (_registry_item(entity_registry, "async_get", "entities", entity_id) is not None
+                            or hass.states.get(entity_id) is not None):
+                        return {**base, "status": "SKIPPED", "reason": "ha_entity_present"}
+                elif section == "room_membership":
+                    area_id, area_name, _ = _ha_entity_area_detail(
+                        entity_id, entity_registry, dr.async_get(hass), ar.async_get(hass)
+                    )
+                    desired = _alexa_room_name_for_area(hass, area_name)
+                    if (not desired or area_id != row.get("ha_area_id") or normalize_group_name(desired)
+                            != normalize_group_name(str((row.get("desired_group") or {}).get("name") or ""))):
+                        return {**base, "status": "SKIPPED", "reason": "repair_area_mapping_changed"}
+                else:
+                    current = _ha_area_assignment_snapshot(entity_registry, dr.async_get(hass), entity_id)
+                    candidates = _matching_ha_area_candidates(
+                        hass, _rooms_ctx, ar.async_get(hass), row.get("alexa_groups") or []
+                    )
+                    if (not current["entity_exists"] or current != row.get("area_preconditions")
+                            or _ha_area_assignment_target(current) != "entity" or len(candidates) != 1
+                            or _area_id(candidates[0]) != data.get("area_id")
+                            or (row.get("suggested_area") or {}).get("area_id") != data.get("area_id")):
+                        return {**base, "status": "SKIPPED", "reason": "stale_area_suggestion"}
+                    base.update(entity_id=entity_id, assignment_target="entity", current_area_preconditions=current,
+                                suggested_area_id=data["area_id"])
+                    base["rollback_action"] = {
+                        "service": "config/entity_registry/update",
+                        "data": {"entity_id": entity_id, "area_id": current["entity_area_id"]},
+                    }
             if service == "create_group":
                 if section != "missing_alexa_groups" or "missing_alexa_groups" not in (call.data.get("sections") or []):
                     return {**base, "status": "SKIPPED", "reason": "create_group_requires_explicit_section"}
@@ -5463,18 +5553,18 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     if not execute:
                         return base
                     report = await client.async_update_group_membership(
-                        {"group_id": data.get("group_id"), "group_name": data.get("group_name")},
+                        {"group_id": group_id, "group_name": data.get("group_name")},
                         {
                             "entity_id": data.get("entity_id"),
                             "name": data.get("name"),
-                            "endpoint_id": data.get("endpoint_id"),
+                            "endpoint_id": endpoint_id,
                             "manufacturer": data.get("manufacturer"),
                         },
                         operation,
                         execute=True,
                         allow_multiple_endpoints=False,
                     )
-                    ok = all(bool(item.get("ok")) for item in report.get("rows", []))
+                    ok = bool(report.get("rows")) and all(item.get("ok") and not item.get("errors") for item in report["rows"])
                     return {**base, "status": "EXECUTED", "ok": ok, "result": report}
 
                 if service == SERVICE_DELETE_ENDPOINT:
@@ -5486,7 +5576,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                         {
                             "entity_id": data.get("entity_id"),
                             "name": data.get("name"),
-                            "endpoint_id": data.get("endpoint_id"),
+                            "endpoint_id": endpoint_id,
                             "manufacturer": data.get("manufacturer"),
                         },
                         expected_current_name=data.get("expected_current_name"),
@@ -5508,6 +5598,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
                         str(entity_id),
                         area_id=str(area_id) if area_id is not None else None,
                     )
+                    if section == "ha_area_suggestions" and _ha_area_assignment_snapshot(
+                        entity_registry, dr.async_get(hass), entity_id
+                    ) != {**current, "entity_area_id": area_id}:
+                        return {**base, "status": "ERROR", "errors": ["repair_area_update_not_verified"]}
                     return {**base, "status": "EXECUTED", "ok": True}
 
                 return {**base, "status": "SKIPPED", "reason": "unsupported_service"}
@@ -5540,6 +5634,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     planned += 1
                     result = await run_action(section, row, action)
                     results.append(result)
+                    if (execute and section == "room_membership" and action.get("service") == SERVICE_ADD_ENDPOINT_TO_GROUP
+                            and not result.get("ok")):
+                        failed_room_adds.add(row.get("entity_id"))
                     if result.get("status") == "EXECUTED" and result.get("ok"):
                         applied += 1
                     elif result.get("status") == "ERROR" or (result.get("status") == "EXECUTED" and not result.get("ok")):
@@ -6082,15 +6179,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
         execute = bool(call.data.get("execute", False))
         remove_wrong_groups = bool(call.data.get("remove_wrong_groups", False))
 
-        groups_by_name: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        groups_by_casefold: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        group_by_id: dict[str, dict[str, Any]] = {}
-        for group in inventory["groups"]:
-            group_name = str(group.get("name") or "")
-            groups_by_name[group_name].append(group)
-            groups_by_casefold[group_name.casefold()].append(group)
-            if group.get("group_id"):
-                group_by_id[str(group["group_id"])] = group
+        room_groups = _groups_by_room_name(inventory["groups"])
+        group_by_id = {str(group["group_id"]): group for group in inventory["groups"] if group.get("group_id")}
 
         ha_area_names = {
             str(_registry_value(area, "name"))
@@ -6155,25 +6245,28 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 action_counts[row["action"]] += 1
                 continue
 
-            desired_groups = groups_by_name.get(str(desired_room_name), [])
-            desired_group_match = "exact"
-            if not desired_groups:
-                desired_groups = groups_by_casefold.get(str(desired_room_name).casefold(), [])
-                desired_group_match = "case_insensitive"
-            if not desired_groups:
-                row["reason"] = "missing_matching_alexa_group"
-                rows.append(row)
-                action_counts[row["action"]] += 1
-                continue
+            desired_groups = room_groups.get(normalize_group_name(str(desired_room_name)), [])
             if len(desired_groups) > 1:
                 row["reason"] = "duplicate_matching_alexa_group"
                 rows.append(row)
                 action_counts[row["action"]] += 1
                 continue
+            # Normalization detects collisions. Preserve the existing exact or
+            # case-insensitive selector requirement for a real membership change.
+            if not desired_groups or desired_groups[0]["name"].casefold() != str(desired_room_name).casefold():
+                row["reason"] = "missing_matching_alexa_group"
+                rows.append(row)
+                action_counts[row["action"]] += 1
+                continue
             desired_group = desired_groups[0]
+            if not desired_group.get("group_id"):
+                row["reason"] = "missing_matching_alexa_group_id"
+                rows.append(row)
+                action_counts[row["action"]] += 1
+                continue
             desired_group_id = str(desired_group["group_id"])
             row["desired_group"] = desired_group.get("name")
-            row["desired_group_match"] = desired_group_match
+            row["desired_group_match"] = "exact" if desired_group["name"] == desired_room_name else "case_insensitive"
             has_desired_group = desired_group_id in current_group_ids
             wrong_groups = [
                 group_by_id[group_id]
@@ -6182,6 +6275,14 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 and group_id != desired_group_id
                 and str(group_by_id[group_id].get("name") or "").casefold() in ha_area_names_casefold
             ]
+            if remove_wrong_groups and any(
+                len(room_groups.get(normalize_group_name(str(group.get("name") or "")), [])) != 1
+                for group in wrong_groups
+            ):
+                row["reason"] = "duplicate_matching_alexa_group"
+                rows.append(row)
+                action_counts[row["action"]] += 1
+                continue
 
             if not has_desired_group and (remove_wrong_groups or not wrong_groups):
                 op_entry = {

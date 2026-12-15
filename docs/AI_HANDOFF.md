@@ -1,8 +1,8 @@
-# Candidate status
+# Beta validation record
 
-**2026-12-15 · Tested on a separate Home Assistant instance.** No release or tag has been created.
-The intended prerelease version is `0.1.0-beta.1`. A version in the manifest
-does not establish publication, a live installation or compatibility with HACS.
+**2026-12-15 · Beta `0.1.0-beta.1`.** See the
+[releases page](https://github.com/zampix1/alexa-surface-manager-public/releases)
+for published files. Manual installation was tested separately from HACS.
 
 ## What this tree contains
 
@@ -27,8 +27,8 @@ and [panel command matrix](MATRICE_COMANDI_IT.md) for the separate synthetic
 browser and backend review. No microphone, cloud adoption, actuator, or
 end-to-end installation results are inferred from those runs.
 
-The phase 14H run on Windows with Python 3.13 passed 965 tests with 8 skips
-(910 integration cases and 63 repository cases). Seven require non-distributed
+The beta run on Windows with Python 3.13 passed 1,001 tests with 8 skips
+(945 integration cases and 64 repository cases). Seven require non-distributed
 lab data or documents. One requires permission semantics unavailable on this
 platform. Python compilation and the JavaScript syntax check passed.
 
@@ -36,7 +36,7 @@ The synthetic browser review covers nine views at both widths and checks
 the catalog against all 59 user-facing services. The remaining service is for
 configured light templates. The composite light wizard previews three YAML
 fragments. Users still need to review and install the configuration.
-Both reviewed PDF editions predate the device editor. Use the Markdown guides.
+Both reviewed PDF editions include the device editor and the latest safety checks.
 
 ## Verified in phases 11–13B
 
@@ -250,18 +250,33 @@ original structure. We verified the original reports, options, 51 runtime
 files, 19 diagnostics and the schemas for 60 services with 252 fields.
 No existing device was edited or actuated. No voice commands were tested.
 
-## Before distribution
+## Phases 14I, 14L, 15 and 16
+
+See the [beta matrix](MATRICE_SERVIZI_14A_IT.md#beta-1) and the
+[browser checks](VERIFICA_PANNELLO_IT.md#fase-15). The two generated
+light templates ran inside an isolated HA Core process using simulated
+relay and bulb services. A separate integrated test exercised service 59
+with a simulated Matter client. The repair planner now treats opposite
+correction directions as alternatives. Regenerate older plans before use.
+
+The clean configuration flow, duplicate rejection, unload, reload and
+removal ran in an isolated configuration on the test host. The upgraded
+instance matched all 53 files including local brand assets. We checked
+the 60 schemas, 252 fields, 19 diagnostics and the authenticated workflow
+with 22 successful steps and 13 unavailable optional steps. No errors.
+We restored the original report directory and options. No physical commands
+or changes to existing Alexa devices were part of this run.
+
+## Further verification
 
 1. If a suitable test account becomes available, repeat the full workflow
-   with more than 250 real rows in one list. Refresh the reviewed PDFs
-   before distribution. Further live writes require dedicated targets and
+   with more than 250 real rows in one list. Further live writes require dedicated targets and
    authorization. Keep expired tickets and changed cloud IDs in simulation.
-2. Test generated light templates with the required scripts or compatible
+2. Verify the generated light templates with site-specific scripts or compatible
    Matter hardware. Verify recovery from power loss and state readback.
 3. Recheck ambiguous area plans, roomless and retired endpoints, Echo context,
    controller capabilities, helper prerequisites and private discovery failures.
    Label unsupported features explicitly. Never infer adoption from an accepted
    event, or physical action from a simulated voice request.
-4. Check repository links against the eventual public
-   location, run CI on the chosen revision and verify the actual distribution
-   artifact. Validate HACS when a public repository is available.
+4. Verify installation through a HACS custom repository on a dedicated instance.
+   Keep this separate from automated HACS repository validation.

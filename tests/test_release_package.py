@@ -112,11 +112,11 @@ class ReleasePackageTest(unittest.TestCase):
         self.assertEqual(manifest["codeowners"], ["@zampix1"])
         self.assertEqual(
             manifest["documentation"],
-            "https://github.com/zampix1/alexa-surface-manager",
+            "https://github.com/zampix1/alexa-surface-manager-public",
         )
         self.assertEqual(
             manifest["issue_tracker"],
-            "https://github.com/zampix1/alexa-surface-manager/issues",
+            "https://github.com/zampix1/alexa-surface-manager-public/issues",
         )
         self.assertTrue(manifest.get("version"))
 
@@ -132,6 +132,24 @@ class ReleasePackageTest(unittest.TestCase):
     def test_hacs_metadata_exists_in_repository(self) -> None:
         hacs = json.loads((REPO_ROOT / "hacs.json").read_text(encoding="utf-8"))
         self.assertEqual(hacs["name"], "Alexa Surface Manager")
+
+    def test_local_brand_assets_are_trimmed_pngs_without_metadata(self) -> None:
+        import struct
+
+        with zipfile.ZipFile(self.zip_path) as archive:
+            for name, size in (("icon.png", 256), ("icon@2x.png", 512)):
+                data = archive.read("custom_components/alexa_surface_manager/brand/" + name)
+                self.assertEqual(data[:8], bytes.fromhex("89504e470d0a1a0a"))
+                self.assertEqual(struct.unpack_from(">II", data, 16), (size, size))
+                offset, chunks = 8, []
+                while offset < len(data):
+                    length, chunk = struct.unpack_from(">I4s", data, offset)
+                    self.assertIn(chunk, {b"IHDR", b"IDAT", b"pHYs", b"IEND"})
+                    chunks.append(chunk)
+                    offset += 12 + length
+                self.assertEqual(offset, len(data))
+                self.assertEqual((chunks[0], chunks[-1]), (b"IHDR", b"IEND"))
+                self.assertIn(b"IDAT", chunks)
 
     def test_no_legacy_domain_in_release(self) -> None:
         # R2-B1: the legacy domain identifier must never ship in a published

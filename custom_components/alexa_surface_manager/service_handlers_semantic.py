@@ -237,6 +237,15 @@ async def build_master_feature_create_plan(hass: HomeAssistant, ctx: SemanticHan
             **verified_options,
         ),
     }
+    # Check only the script actions selected for this preview. Scripts may
+    # still be installed after review, so a missing action is a warning.
+    row = report["rows"][0]
+    has_service = getattr(hass.services, "has_service", None)
+    if callable(has_service):
+        for action in row["required_scripts"]:
+            if not has_service(*action.split(".", 1)):
+                row["warnings"].append(f"Home Assistant non trova l'azione {action}. Verifica gli script.")
+        report["counts"]["warnings"] = len(row["warnings"])
     path = await client.async_write_report(SERVICE_BUILD_MASTER_FEATURE_CREATE_PLAN, report, ctx.output_dir(hass, call))
     hass.data[DOMAIN]["last_master_feature_create_plan"] = report
     hass.bus.async_fire(

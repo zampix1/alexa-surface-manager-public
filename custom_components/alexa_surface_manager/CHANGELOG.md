@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0-beta.1 - unreleased
+## 0.1.0-beta.1
+
+- Search paged device and room inventories, identify shared names and
+  review one device change at a time. Verify both memberships before removing
+  the old assignment in a move.
+- Check power, brightness, color and temperature feedback before reporting
+  success. Surface missing helper scripts in the standard template plan.
+- Protect ambiguous room assignments and include local brand icons.
 
 ### Diagnostic privacy and lifecycle
 
@@ -27,7 +34,7 @@
 - Add opt-in `verified_matter` package generation. Existing helper-based master
   generation remains the default; unsupported feature platforms are blocked.
 
-First public prerelease candidate — **not yet tagged or published**.
+First public beta. Use a single Alexa Media Player account.
 
 For migration instructions, see the repository-level `MIGRATION.md`.
 The semantic model checks the shared Matter/Shelly package by default.
