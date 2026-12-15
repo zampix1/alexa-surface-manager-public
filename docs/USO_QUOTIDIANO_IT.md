@@ -1,5 +1,8 @@
 # Usare Alexa Surface Manager
 
+Prima installazione? Segui il [manuale](MANUALE_UTENTE_IT.md#installazione-con-marketplace)
+per scegliere tra Marketplace e ZIP e verificare la versione installata.
+
 ASM aiuta a confrontare ciò che esiste in Home Assistant con ciò che Alexa
 conosce, individuare una differenza e preparare una correzione. Il punto di
 partenza è **Panoramica**. Il catalogo dei servizi serve per gli interventi

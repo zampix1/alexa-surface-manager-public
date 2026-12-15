@@ -12,7 +12,7 @@ See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
 | **AMP configured and logged in** (valid Alexa session) | Alexa Surface Manager has **no standalone Amazon login**. It reuses AMP's stored session cookies read-only. | Setup still succeeds (by design — see §4B). Every Alexa-touching service fails with an explicit, sanitized error telling you to re-authenticate AMP. |
 | **Administrator HA account** | Adding the config entry (HA core), sidebar visibility, data and action endpoints require an administrator. The iframe loads static HTML without authentication. User service calls require an active administrator. HA internal calls with a context and no user ID remain possible. Review a dry run before applying changes. | Non-admin panel/API requests are rejected with 401 (`test_panel_admin_gate`). |
 
-## 2. Supported installation path
+## 2. Installation
 
 The manifest declares `alexa` and `matter` as optional integrations
 through `after_dependencies`. A configured Alexa Smart Home connection
@@ -20,7 +20,7 @@ is used for targeted adoption. A registered Matter light is required for
 verified control. Neither is required to read inventory through AMP.
 
 1. Install and log in **Alexa Media Player** first; verify it works.
-2. Copy `custom_components/alexa_surface_manager/` into `<config>/custom_components/`.
+2. Choose the [Marketplace](#marketplace) or copy `custom_components/alexa_surface_manager/` from the release ZIP into `<config>/custom_components/`.
 3. Restart Home Assistant.
 4. Settings → Devices & Services → Add integration → **Alexa Surface Manager**.
    All fields are optional:
@@ -39,6 +39,37 @@ An enabled config entry takes precedence over an explicit legacy
 platforms stays active. YAML can resume after the last enabled entry is
 removed or disabled. Loading the component without a YAML declaration does
 not create a fallback configuration.
+
+### Marketplace
+
+On Core 2026.11 and later, use the [built-in successor to HACS](https://www.hacs.xyz/docs/marketplace/).
+Back up Home Assistant first. The Marketplace and the manual installer
+write to the same directory. Use one method for future updates.
+
+1. Select **Settings → Marketplace → Add from link**. Connect GitHub using
+   the [Home Assistant device flow](https://www.home-assistant.io/integrations/marketplace/#connecting-github).
+   Paste `https://github.com/zampix1/alexa-surface-manager-public`.
+   The detected category should be **Integration**.
+2. Select **Alexa Surface Manager**. Include prereleases and check the
+   proposed version. If needed, use **Menu → Install another version**.
+   For this beta the expected tag is `0.1.0-beta.1`. A short commit ID
+   means the default branch is being offered. Confirm only the desired ref.
+3. After installation, restart when requested. Add the configuration entry
+   only if it does not exist. Keep **Pre-releases included** enabled for
+   beta notifications. Open **Settings → Updates** or the repository page
+   to update. The update dialog shows the current and target versions.
+4. Restart when prompted. Refresh the repository information, check that
+   both versions match, and open the ASM panel. A successful download can
+   precede the restart that loads that code. Restore your backup if needed.
+
+The [lab record](MATRICE_SERVIZI_14A_IT.md#fase-18a) covers a repository
+revision installed into an empty component directory, an update to the
+first published prerelease and preservation of an existing ASM entry.
+The Marketplace extracts the component directory from the source archive.
+The original beta tag therefore includes synthetic tests absent from the
+manual ZIP. The corrected layout keeps tests outside the installed tree.
+The fix takes effect for builds from that revision onward. The published
+tag remains unchanged.
 
 ## 3. Optional
 
@@ -105,8 +136,8 @@ and never retried or misread as an auth failure (`test_s4a5`).
 - Unattended mutations. Preview and review changes first. Check each service
   schema for its execution flags. Some actions accept only `execute`, while
   others require both `execute` and `confirm`.
-- The supported installation path is manual. HACS custom repository installation
-  and a minimum HA version remain unverified.
+- Standalone HACS on older cores, a minimum HA version and an update
+  between two published prereleases remain unverified.
 
 The semantic model looks for the shared Matter/Shelly package by default.
 Supply the complete `package_paths` list to scan other wrappers as well.

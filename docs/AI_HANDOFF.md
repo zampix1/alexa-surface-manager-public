@@ -2,7 +2,8 @@
 
 **2026-12-15 · Beta `0.1.0-beta.1`.** See the
 [releases page](https://github.com/zampix1/alexa-surface-manager-public/releases)
-for published files. Manual installation was tested separately from HACS.
+for published files. Manual installation and the built-in Marketplace
+were tested separately. The source layout change below is unreleased.
 
 ## What this tree contains
 
@@ -267,6 +268,36 @@ with 22 successful steps and 13 unavailable optional steps. No errors.
 We restored the original report directory and options. No physical commands
 or changes to existing Alexa devices were part of this run.
 
+## Phase 18A · Marketplace installation and update
+
+See the [installation contract](INSTALLATION_CONTRACT.md#marketplace)
+and [test matrix](MATRICE_SERVIZI_14A_IT.md#fase-18a). On Core 2026.12.2
+the Marketplace recognized the custom repository as an integration.
+Enabling prereleases exposed the beta tag in place of a short branch SHA.
+The Marketplace install command downloaded revision `0fdac9f` to an
+empty component directory with the HA entry retained. After a Core restart
+the update entity was on. We selected **Update** and confirmed the beta
+in the real Marketplace browser dialog. After the second restart and
+refresh, the update entity was off with `0.1.0-beta.1` installed and
+available. The same ASM entry, options, report digest, diagnostic IDs and
+service schemas survived both restarts.
+
+The original tag installs 53 runtime files and 98 test files through
+Marketplace. In the new tree, tests and fixtures live in `tests/integration/`.
+The repository suite compares the entire tracked component tree with the
+manual ZIP. A temporary directory on the test host passed native Marketplace
+extraction and manifest checks with the same 53 runtime hashes. We archived
+only the matching test files outside the installed directory, verified the
+remaining hashes and repeated clean setup, duplicate rejection, unload,
+setup and removal in an isolated Core. No Alexa writes were involved.
+The lab update subscription remains configured for prereleases.
+
+Run both test commands in [CONTRIBUTING.md](../CONTRIBUTING.md). The new
+package regression brings the local run to 945 integration and 65 repository
+cases, with 1,002 passing and eight skipped. The published tag still has
+the original layout. To exercise the new layout through GitHub, use a new
+release and leave the old tag intact.
+
 ## Further verification
 
 1. If a suitable test account becomes available, repeat the full workflow
@@ -278,5 +309,7 @@ or changes to existing Alexa devices were part of this run.
    controller capabilities, helper prerequisites and private discovery failures.
    Label unsupported features explicitly. Never infer adoption from an accepted
    event, or physical action from a simulated voice request.
-4. Verify installation through a HACS custom repository on a dedicated instance.
-   Keep this separate from automated HACS repository validation.
+4. On the next release, verify automatic detection and an update between
+   two published tags. Check that the installed tree matches the manual
+   ZIP and that old test files are gone. Standalone HACS on older Core
+   versions remains untested.

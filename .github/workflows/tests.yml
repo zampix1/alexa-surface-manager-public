@@ -33,7 +33,7 @@ jobs:
         run: python -m pip install -r requirements_test.txt
 
       - name: Integration test suite
-        run: python -m unittest discover -s custom_components/alexa_surface_manager/tests -v
+        run: python -m unittest discover -s tests/integration -v
 
       - name: Portability, privacy and release-package contracts
         # Includes the secret/private-data scan, the 60-service contract and

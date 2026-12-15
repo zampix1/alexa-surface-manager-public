@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -131,9 +132,21 @@ class ReleasePackageTest(unittest.TestCase):
             )
         self.assertEqual(len(services), EXPECTED_SERVICE_COUNT)
 
+    def test_hacs_source_tree_matches_manual_zip(self) -> None:
+        # HACS copies the source directory, without the ZIP builder's exclusions.
+        # Include all of custom_components to catch a second integration too.
+        tracked = subprocess.check_output(
+            ["git", "ls-files", "-z", "--", "custom_components"], cwd=REPO_ROOT
+        ).decode("utf-8").split("\0")
+        with zipfile.ZipFile(self.zip_path) as archive:
+            self.assertCountEqual(filter(None, tracked), archive.namelist())
+
     def test_hacs_metadata_exists_in_repository(self) -> None:
         hacs = json.loads((REPO_ROOT / "hacs.json").read_text(encoding="utf-8"))
         self.assertEqual(hacs["name"], "Alexa Surface Manager")
+        self.assertFalse(hacs.get("content_in_root"))
+        self.assertFalse(hacs.get("zip_release"))
+        self.assertFalse(hacs.get("filename"))
 
     def test_local_brand_assets_are_trimmed_pngs_without_metadata(self) -> None:
         import struct

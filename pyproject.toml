@@ -7,8 +7,5 @@ requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 # The suite is plain unittest; pytest can run it too.
-testpaths = [
-    "custom_components/alexa_surface_manager/tests",
-    "tests",
-]
+testpaths = ["tests"]
 python_files = ["test_*.py"]

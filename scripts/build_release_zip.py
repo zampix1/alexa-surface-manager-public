@@ -1,7 +1,8 @@
 """Build the Alexa Surface Manager release ZIP deterministically.
 
 The release package contains ONLY the runtime integration directory
-``custom_components/alexa_surface_manager/`` as tracked by git, minus its test suite.
+``custom_components/alexa_surface_manager/`` as tracked by git. HACS and the
+manual ZIP must install the same files. The test suite lives in tests/integration.
 Docs, repository tests, fixtures, caches, scratchpad, policy/report files and
 development tooling are never included.
 

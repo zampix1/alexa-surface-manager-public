@@ -10,7 +10,7 @@ Start with the [validation notes](docs/AI_HANDOFF.md) and
   repository. Review PDFs, links, screenshots, commit metadata and attachments
   too. Automated privacy checks cannot detect every disclosure.
 - Synthetic Home Assistant entity IDs belong in
-  `custom_components/alexa_surface_manager/tests/`. The portability tests
+  `tests/integration/`. The portability tests
   also cover reviewed examples in service hints and specific documentation.
   Do not broaden exceptions to admit real installation data.
 - **Preserve contracts.** Keep the `alexa_surface_manager` domain, the 60
@@ -44,7 +44,7 @@ From the repository root, run the integration and repository suites,
 compilation, panel syntax and whitespace checks.
 
 ```sh
-python -m unittest discover -s custom_components/alexa_surface_manager/tests -v
+python -m unittest discover -s tests/integration -v
 python -m unittest discover -s tests -v
 python -m compileall -q custom_components/alexa_surface_manager tests scripts
 python scripts/check_panel_js.py

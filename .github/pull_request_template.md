@@ -20,7 +20,7 @@
 - [ ] Mutating flows keep the dry-run → review → `execute` model with confirmation where required
 - [ ] No private data introduced (hostnames, IPs, tokens, real device/room
       names, account identifiers) — the portability contracts must stay green
-- [ ] `python -m unittest discover -s custom_components/alexa_surface_manager/tests` green
+- [ ] `python -m unittest discover -s tests/integration` green
 - [ ] `python -m unittest discover -s tests` green (portability, privacy,
       release package)
 

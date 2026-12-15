@@ -4,6 +4,15 @@
 dati sintetici. Le fasi 11–14H includono un collaudo su una seconda istanza
 di Home Assistant. Il rilievo iniziale resta in fondo come riferimento.
 
+## Fase 18A
+
+Il pannello **Marketplace** di Home Assistant ha mostrato la revisione
+installata, la beta disponibile e il pulsante **Aggiorna**. Dopo la
+conferma nel dialogo e il riavvio, la pagina riportava ASM installato
+e configurato. Controllati anche il menu delle versioni e l’inclusione
+delle versioni preliminari. La [matrice](MATRICE_SERVIZI_14A_IT.md#fase-18a)
+distingue questa prova dal primo download eseguito tramite WebSocket.
+
 ## Fase 15
 
 Con Chrome a 1366 e 380 pixel abbiamo aperto tutte le nove viste senza
@@ -101,7 +110,7 @@ Nella [prova reale](MATRICE_SERVIZI_14A_IT.md#fase-14f) abbiamo selezionato
 per prima la rimozione. Il JavaScript del pannello ha invertito l'ordine
 e verificato l'aggiunta. Abbiamo controllato a parte il risultato finale.
 La prova ha usato proposte manuali, i servizi installati e il catalogo Alexa.
-Il [test automatico](../custom_components/alexa_surface_manager/tests/test_panel_endpoint_lifecycle.py)
+Il [test automatico](../tests/integration/test_panel_endpoint_lifecycle.py)
 simula anche la mancata conferma della destinazione.
 
 ## Fase 14E

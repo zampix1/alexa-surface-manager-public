@@ -50,7 +50,7 @@ PROFANITY_ALLOWED_FILES = {
     # The migration guide documents the legacy → new identifier mapping.
     "MIGRATION.md",
     # Explicit legacy-path compatibility and no-residue coverage.
-    "custom_components/alexa_surface_manager/tests/test_r2b1_domain_rename.py",
+    "tests/integration/test_r2b1_domain_rename.py",
     # Old-domain detection: proves the release ZIP carries no residue.
     "tests/test_release_package.py",
     # The offline legacy-reference scanner exists to FIND the old domain;
@@ -65,7 +65,10 @@ ENTITY_ID = re.compile(
     r"\b(?:light|switch|sensor|binary_sensor|cover|climate|media_player|"
     r"fan|lock|vacuum|script|scene|automation)\.[a-z0-9_]+\b"
 )
-ENTITY_ID_ALLOWED_PREFIX = ("custom_components/alexa_surface_manager/tests/",)
+SYNTHETIC_TEST_FILE = re.compile(
+    r"tests/integration/(?:test_[a-z0-9_]+\.py|fixtures/"
+    r"(?:guided_panel_states|inventory_after|inventory_before|overview_states|resolve_states)\.json)"
+)
 # Entity ids the integration itself owns or contractually requires are
 # portable, not installation-specific:
 # - ``*.alexa_surface_manager_*``: the integration's own sensors/binary sensors.
@@ -158,7 +161,7 @@ class ForbiddenArtifactContracts(unittest.TestCase):
         violations: list[str] = []
         for path in _iter_files():
             rel = _rel(path)
-            if rel.startswith(ENTITY_ID_ALLOWED_PREFIX):
+            if SYNTHETIC_TEST_FILE.fullmatch(rel):
                 continue
             if rel == _rel(Path(__file__)):
                 continue

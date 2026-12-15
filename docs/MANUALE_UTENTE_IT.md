@@ -50,11 +50,32 @@ Con **superficie Alexa** intendiamo tutto ciò che, dal punto di vista di Amazon
 - Installa **Alexa Media Player (AMP)**. Puoi configurare ASM anche senza una sessione valida. Per leggere l'inventario accedi prima ad Alexa tramite AMP.
 - Prima di modifiche o eliminazioni prepara un **backup completo e verificato** di HA. Conserva anche i file di configurazione e i report di esecuzione. Ripristinare il backup non annulla le operazioni su Amazon.
 
-### Installazione manuale e opzioni
+### Installazione con Marketplace
 
-Il percorso collaudato per la beta è l’installazione manuale dallo ZIP.
-L’installazione da un repository personalizzato in HACS è sperimentale
-e resta da verificare. Prima di iniziare salva un backup di HA.
+Da Home Assistant 2026.11 [HACS è integrato in Marketplace](https://www.hacs.xyz/docs/marketplace/).
+Prima di iniziare salva un backup. Scegli un solo metodo di installazione.
+
+1. Vai in **Impostazioni → Marketplace → Aggiungi da link** e incolla
+   `https://github.com/zampix1/alexa-surface-manager-public`.
+   Completa il [collegamento a GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github)
+   quando richiesto. Se compare la scelta del tipo, seleziona **Integrazione**.
+2. Apri **Alexa Surface Manager**. Per la prima beta seleziona
+   `0.1.0-beta.1`. Se vedi una sigla di sette caratteri, stai guardando
+   una revisione del ramo di sviluppo. Apri il menu ⋮ per scegliere
+   **Installa un’altra versione** e controlla la versione prima di confermare.
+3. Riavvia Home Assistant se richiesto. Alla prima installazione aggiungi
+   l’integrazione da **Impostazioni → Dispositivi e servizi**. Se ASM è
+   già configurato, conserva la voce esistente.
+4. Per ricevere le beta successive, includi le versioni preliminari di ASM.
+   Controlla **Impostazioni → Aggiornamenti**, verifica la versione proposta
+   e seleziona **Aggiorna**. Dopo il riavvio controlla che la versione
+   installata sia quella scelta e che **Panoramica** mostri i tuoi report.
+
+La [matrice di collaudo](MATRICE_SERVIZI_14A_IT.md#fase-18a) descrive
+il passaggio provato. Se il tag desiderato non appare, per una nuova
+installazione puoi scegliere il pacchetto manuale.
+
+### Installazione manuale e opzioni
 
 1. Estrai lo ZIP della beta. Copia la cartella `custom_components/alexa_surface_manager` in `<config>/custom_components/`. Verifica che il file `manifest.json` sia direttamente in `<config>/custom_components/alexa_surface_manager/` e riavvia Home Assistant.
 2. Apri **Impostazioni → Dispositivi e servizi → Aggiungi integrazione** e scegli **Alexa Surface Manager**. Con un solo account AMP lascia vuoto `account`. La configurazione iniziale non contatta Alexa e non crea report.

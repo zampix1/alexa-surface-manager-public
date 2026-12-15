@@ -1,9 +1,10 @@
-# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–16
+# Collaudo dei 60 servizi su Home Assistant · Fasi 14A–18A
 
-**15 dicembre 2026 · Candidato `0.1.0-beta.1` · Matrice cumulativa.**
+**15 dicembre 2026 · Beta `0.1.0-beta.1` · Matrice cumulativa.**
 HAOS 18.4, Core 2026.12.2 e Alexa Media Player (AMP) 5.24.1 con una sessione
 autenticata. L’ultima verifica ha confrontato i 53 file del pacchetto,
 comprese le due icone. I cicli precedenti usavano 51 file.
+La [fase 18A](#fase-18a) verifica il Marketplace e l’aggiornamento alla beta.
 Le [fasi 14I–16](#beta-1) coprono luci composte, aree, voce e installazione.
 La [fase 14H](#fase-14h) verifica gli inventari estesi, la ricerca e gli omonimi.
 La [fase 14G](#fase-14g) verifica i comandi diretti dal modulo dispositivo.
@@ -36,6 +37,31 @@ almeno una proposta. In 20 `actions` è invece un filtro facoltativo.
 Se manca o è vuoto, ASM usa le azioni sicure del piano. Il laboratorio
 non replica i dispositivi della casa. Non usare un suo piano per ripulire
 un account condiviso.
+
+## Fase 18A
+
+Su Core 2026.12.2 abbiamo usato il [Marketplace integrato](https://www.hacs.xyz/docs/marketplace/).
+Il catalogo ha riconosciuto il repository personalizzato come integrazione.
+Disattivando le versioni preliminari, la proposta era il commit `2d13347`.
+Includendole, il Marketplace ha proposto il tag `0.1.0-beta.1`.
+
+| Prova | Riscontro |
+|---|---|
+| Installazione | Con la cartella del componente vuota e la configurazione HA conservata, il comando di installazione del Marketplace ha scaricato `0fdac9f`. Tutti i 147 file corrispondevano alla revisione, compresi 51 file del componente. |
+| Primo riavvio | Caricati ASM e AMP. L’entità di aggiornamento segnalava la beta disponibile. Il pannello indicava revisione installata e tag proposto. |
+| Aggiornamento | Dal pannello, **Aggiorna** e conferma della versione. Scaricati 151 file su 151 del tag. Dei 53 file necessari, 14 erano nuovi o cambiati. Tutti i 53 coincidevano con lo ZIP manuale. |
+| Secondo riavvio | Il pannello indicava la beta installata e configurata. Dopo l’aggiornamento delle informazioni del repository, versione installata e disponibile coincidevano. Nessun aggiornamento pendente. |
+| Persistenza | Stessa voce di configurazione, opzioni, inventario, impronta dei report e 19 identificativi diagnostici. Verificati 60 schemi, 252 campi e relativi obblighi dopo entrambi i riavvii. |
+| Distribuzione | Il tag comprendeva 98 file di test nella cartella del componente. Spostati in `tests/integration/` nel sorgente. In una directory temporanea, l’estrattore del Marketplace e il validatore del manifest hanno accettato il nuovo archivio con i soli 53 file previsti. |
+| Configurazione vuota | Archiviati fuori dal componente i soli 98 file di test verificati. Ripetuti in un Core isolato la prima configurazione, il rifiuto del duplicato, il ricaricamento e la rimozione. Disponibili 60 servizi e 19 entità diagnostiche. |
+
+Era disponibile una sola release pubblica. Il primo passaggio usa il
+comando WebSocket del Marketplace con la revisione completa. Per il secondo
+abbiamo usato il pulsante nel browser. I due manifest riportano la stessa
+versione, quindi abbiamo confrontato anche le impronte dei file. Resta
+da verificare il passaggio tra due tag pubblicati. La correzione del
+pacchetto non cambia il tag già distribuito. Questa fase non ha ripetuto
+le scritture su Alexa delle prove precedenti.
 
 ## Beta 1
 

@@ -7,9 +7,9 @@ what Home Assistant exposes and what Alexa has actually added.
 
 [**Beta 0.1.0-beta.1**](https://github.com/zampix1/alexa-surface-manager-public/releases/tag/0.1.0-beta.1) · [Guida in italiano](docs/USO_QUOTIDIANO_IT.md)
 
-Manual installation was verified on a clean
-second instance of Home Assistant OS 18.4 with Core 2026.12.2 and Alexa Media
-Player 5.24.1. HACS installation remains unverified. Use one
+The manual ZIP and the built-in Marketplace were tested on a separate
+Home Assistant OS 18.4 instance with Core 2026.12.2 and Alexa Media
+Player 5.24.1. Use one
 account. On a test instance missing your real Home Assistant entities, review
 the inventory only. Reconciliation proposals could affect the shared account.
 
@@ -105,10 +105,26 @@ not contact Alexa or modify its inventory. See the [installation contract](docs/
 for prerequisites, recovery and lifecycle details. If upgrading from a legacy
 domain, follow the [manual migration guide](MIGRATION.md) first.
 
-**Experimental HACS path.** Add `https://github.com/zampix1/alexa-surface-manager-public`
-as an [Integration custom repository](https://www.hacs.xyz/docs/faq/custom_repositories/).
-Check that the selected version is the beta you intend to use. If the
-prerelease is unavailable, use the ZIP above. Use one installation method.
+### Marketplace (HACS)
+
+Starting with Home Assistant 2026.11, [HACS is the built-in Marketplace](https://www.hacs.xyz/docs/marketplace/).
+Use these steps in place of copying the ZIP. Keep one installation method.
+
+1. Back up Home Assistant and install Alexa Media Player as described above.
+2. In **Settings → Marketplace → Add from link**, paste
+   `https://github.com/zampix1/alexa-surface-manager-public`.
+   [Connect GitHub](https://www.home-assistant.io/integrations/marketplace/#connecting-github)
+   when prompted. Select **Integration** if asked.
+3. Open **Alexa Surface Manager**. Select the prerelease `0.1.0-beta.1`
+   explicitly. Use **Install another version** if the default is a short
+   commit ID. That short ID identifies the development branch head.
+4. Install, restart Home Assistant if requested and add the integration
+   under **Devices & services**. Keep prereleases enabled for beta updates.
+   Choose **Settings → Updates** for subsequent updates.
+
+For version checks, rollback and the scope of the test, see the
+[installation contract](docs/INSTALLATION_CONTRACT.md#marketplace).
+The standalone HACS integration on earlier Core versions remains untested.
 
 ## First check
 
