@@ -135,6 +135,22 @@ class ForbiddenArtifactContracts(unittest.TestCase):
             "Private-origin artifacts found:\n" + "\n".join(violations),
         )
 
+    def test_panel_screenshots_match_reviewed_synthetic_examples(self) -> None:
+        # Review visible content and PNG chunks before changing these hashes.
+        folder = REPO_ROOT / "docs" / "screenshots"
+        reviewed = {
+            "room-move.png":
+                "40a6ad93ed51a97d504c90eb4d9119026064586a3571cd4afe85de6304b64fe5",
+            "room-review.png":
+                "11308f3832cfe7ef778d7f2482222d0cae2a9eda1a4b766f3a31172cc400266f",
+        }
+        self.assertEqual({p.name for p in folder.iterdir()}, set(reviewed))
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        for name, digest in reviewed.items():
+            path = folder / name
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest, name)
+            self.assertIn(f"](docs/screenshots/{name})", readme)
+
     def test_profanity_only_in_migration_context(self) -> None:
         violations: list[str] = []
         allowed_self = _rel(Path(__file__))

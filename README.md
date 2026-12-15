@@ -10,6 +10,22 @@ what Home Assistant exposes and what Alexa has actually added.
 ASM began on **4 July 2026** as a way to check why an Echo might control
 the wrong light. The first public beta followed on **15 December 2026**.
 
+## Moving a light between Alexa rooms
+
+In this example, a lamp has moved from the study (*Studio*) to the library
+(*Biblioteca*). The screenshots show the Italian panel with a simulated
+inventory. Choosing **Prepara la modifica** prepares the move for review.
+
+![Device editor with Lampada Studio selected and Biblioteca as the destination](docs/screenshots/room-move.png)
+
+**Anteprima coda** shows two actions for one move. After confirmation,
+ASM adds the lamp to the library and checks that Alexa lists it there
+before removing it from the study. Its Home Assistant area stays the same.
+
+![Queue preview for the same lamp with both actions ready for confirmation](docs/screenshots/room-review.png)
+
+## Getting started
+
 **Upgrading from beta.1?** Back up Home Assistant and use your existing
 installation method. In Marketplace, include prereleases, refresh the
 repository and select **Update** for `0.1.0-beta.2`. Restart Home Assistant
