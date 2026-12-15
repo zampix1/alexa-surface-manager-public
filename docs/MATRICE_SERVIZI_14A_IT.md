@@ -82,10 +82,25 @@ interroga insieme alimentazione e livello prima del comando. Se la prima
 lettura di verifica riporta ancora un valore diverso, ASM può ripeterla
 una volta entro la stessa finestra. Una discordanza persistente resta
 un errore. Nessuna scrittura viene ripetuta automaticamente.
-Questa estensione per il livello è stata verificata con prove simulate
-di riavvio della lampadina, riscontri tardivi e valori errati persistenti.
-Le prove fisiche sopra descritte riguardano il controller con la sola
-correzione del colore e dei controlli di avvio precedenti all’estensione.
+
+**Collaudo del controller `65289a0`.** Dopo l’aggiornamento del solo
+controller e il riavvio di Core abbiamo ritrovato gli stessi 60 servizi,
+con i due abbinamenti invariati. In entrambe le accensioni a freddo
+la luce composta e la lampadina in HA hanno riportato il livello richiesto
+di 40 su 255. La lettura diretta Matter ha restituito 41 in entrambi i
+casi. I comandi si sono conclusi in 9,53 e 10,53 s. Questi tempi includono
+le verifiche del controller, oltre alla riconnessione.
+
+I 26 comandi finali, 13 per lampadina, hanno restituito HTTP 200 con
+evento ASM coerente e senza avvisi. Le dieci letture dirette Matter
+hanno confermato avvio a freddo, massimo, minimo, blu e ripristino
+dopo il taglio dell’alimentazione. Per i livelli HA 255 e 1 abbiamo
+letto rispettivamente 254 e 2 sul nodo. Al ripristino, entrambe le
+luci hanno raggiunto il livello 96 con bianco a 4.000 K in circa 10 s.
+Al termine entrambe le luci composte e i relè risultavano spenti con
+0 W. Il dato della sola lampadina può persistere dopo il taglio della
+corrente. Gli eventi di esito non indicano quante letture interne
+siano state necessarie.
 
 Queste prove misurano il riscontro dei dispositivi. Non comprendono
 misure ottiche, comandi vocali o modifiche al catalogo Alexa.

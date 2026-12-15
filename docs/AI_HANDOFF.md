@@ -323,6 +323,17 @@ is requested after power restoration, the follow-up change checks both
 OnOff and CurrentLevel before writing and allows a second level sample
 if feedback disagrees. A persistent mismatch still fails.
 
+We deployed only `master_control.py` from `65289a0` to the same hardware
+installation. Both template bindings and the 60 services were present
+after Core restarted. Both cold starts reported the requested HA level
+of 40. Separate node interviews returned a raw Matter level of 41.
+All 26 commands in this final run matched the service events and HA
+states, including both power cycles. Ten independent node reads covered
+startup, maximum and minimum levels, saturated blue and power restoration.
+Both relays ended off at zero watts. The raw bulb state can still be
+cached after the relay cuts power. These observations do not establish
+how often the internal retry ran.
+
 Tests use synthetic states, including interrupted requests and persistent
 mismatches. The two suites cover 956 integration and 65 repository cases,
 with 1,013 passing and eight skipped. No public release was changed.
