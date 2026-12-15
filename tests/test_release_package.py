@@ -109,6 +109,8 @@ class ReleasePackageTest(unittest.TestCase):
             manifest = json.loads(zf.read("custom_components/alexa_surface_manager/manifest.json"))
         self.assertEqual(manifest["domain"], "alexa_surface_manager")
         self.assertEqual(manifest["name"], "Alexa Surface Manager")
+        self.assertEqual(manifest["after_dependencies"], ["alexa", "matter"])
+        self.assertEqual(manifest["dependencies"], ["alexa_media", "frontend", "http"])
         self.assertEqual(manifest["codeowners"], ["@zampix1"])
         self.assertEqual(
             manifest["documentation"],

@@ -14,6 +14,11 @@ See the [domain decision](DOMAIN_MIGRATION_DECISION.md) for upgrade context.
 
 ## 2. Supported installation path
 
+The manifest declares `alexa` and `matter` as optional integrations
+through `after_dependencies`. A configured Alexa Smart Home connection
+is used for targeted adoption. A registered Matter light is required for
+verified control. Neither is required to read inventory through AMP.
+
 1. Install and log in **Alexa Media Player** first; verify it works.
 2. Copy `custom_components/alexa_surface_manager/` into `<config>/custom_components/`.
 3. Restart Home Assistant.
